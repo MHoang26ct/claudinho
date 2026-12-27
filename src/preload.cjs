@@ -43,3 +43,6 @@ contextBridge.exposeInMainWorld("vivo", {
   abrirArquivo: (caminho, naPasta) => ipcRenderer.invoke("abrir_arquivo", caminho, naPasta),
   aoEvento: (fn) => ipcRenderer.on("evento", (_e, ev) => fn(ev)),
 });
+
+// Full screen has no traffic lights: app.css reads this class.
+ipcRenderer.on("tela_cheia", (_e, cheia) => document.documentElement.classList.toggle("tela-cheia", cheia));
