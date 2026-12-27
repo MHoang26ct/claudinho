@@ -1,0 +1,21 @@
+/* The message navigator (navegador.js): a column of dots beside the
+   conversation, one per message the person sent, and the card with its text. */
+.navegador { position: absolute; left: 4px; display: flex; align-items: center; pointer-events: none; transition: opacity 0.6s ease 0.2s; }
+.navegador[hidden], .nav-previa[hidden] { display: none; }
+body.entrando .navegador { opacity: 0; visibility: hidden; }
+.nav-trilha { position: relative; max-height: 100%; padding: 4px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; pointer-events: auto; }
+.nav-trilha::-webkit-scrollbar { display: none; }
+.nav-ponto { display: grid; place-items: center; width: 20px; height: 12px; padding: 0; border: 0; background: transparent; color: var(--ui-2); outline-offset: -2px; cursor: var(--cur-mao, pointer); }
+.nav-ponto i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: var(--apagado, 0.45); transition: opacity 0.12s, transform 0.12s; }
+.nav-ponto:focus-visible { outline: 1.5px solid var(--accent); }
+/* over a wallpaper: a little stronger, with a soft halo of the glass colour */
+body.themed .navegador { --apagado: 0.65; } body.themed .nav-ponto i { box-shadow: 0 0 3px 1px var(--vidro); }
+.nav-ponto:is(:hover, :focus-visible, [aria-current]) { color: var(--ui); }
+.nav-ponto:is(:hover, :focus-visible, [aria-current]) i { opacity: 1; transform: scale(1.2); }
+
+/* solid like the dropdown menus, so it reads over any wallpaper; above Clawd, below the floating windows */
+.nav-previa { position: absolute; z-index: 19; width: min(288px, calc(100% - 48px)); padding: 12px; border-radius: 12px; border: 1px solid var(--menu-borda); background: var(--menu); color: var(--ui); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.nav-texto { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; font-size: 13px; font-weight: 500; line-height: 1.4; }
+.nav-meta { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 11px; line-height: 1.4; color: var(--ui-dim); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) { .navegador, .nav-ponto i { transition: none; } }
