@@ -12,7 +12,7 @@ There is no published release of this port yet, so you build it from source. You
 2. Build the app:
 
    ```bash
-   git clone https://github.com/MHoang26ct/claudinho.git
+   git clone -b mac https://github.com/MHoang26ct/claudinho.git
    cd claudinho
    npm install
    npm run dist
