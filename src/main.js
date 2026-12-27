@@ -47,8 +47,8 @@ const configPath = () => path.join(app.getPath("userData"), "config.json");
 
 const TEMAS = {
   claude: "Claude Code", clouds: "Cloud Drift", lagoon: "Honu Lagoon", koi: "Koi Pond", jelly: "Jellyfish",
-  boats: "Paper Boats", fireflies: "Fireflies", moonlit: "Moonlit", lareira: "Lareira", chuva: "Chuva Lo-fi",
-  galaxia: "Galáxia Distante", sakura: "Jardim Sakura", aurora: "Aurora", codigo: "Chuva de Código", arcade: "Arcade",
+  boats: "Paper Boats", fireflies: "Fireflies", moonlit: "Moonlit", lareira: "Fireplace", chuva: "Lo-fi Rain",
+  galaxia: "Distant Galaxy", sakura: "Sakura Garden", aurora: "Aurora", codigo: "Code Rain", arcade: "Arcade",
 };
 
 // The ASCII Magic pieces (ascii-magic-art, MIT), from the index that
@@ -73,7 +73,7 @@ function buscaMagia(busca = "", categoria = "") {
   return [...MAGIA.pecas.values()].map((p) => [pontos(p), p]).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).map(([, p]) => p);
 }
 
-let config = { cwd: path.join(app.getPath("home"), "projetos"), model: "", modo: "default", esforco: "" };
+let config = { cwd: path.join(app.getPath("home"), "Projects"), model: "", modo: "default", esforco: "" };
 // Each window holds its own conversation: the session it shows and the turn
 // running in it ({ q, ac }). The settings and the project folder are shared.
 const janelas = new Map();   // webContents id -> { win, sessionId, atual, cwd }
@@ -93,34 +93,34 @@ const enviarEvento = (j, ev) => {
   if (j?.win && !j.win.isDestroyed()) j.win.webContents.send("evento", ev);
 };
 
-// The themes, as tools Claude can call: suggest one (a card with Aplicar and
-// Prévia in the chat) or apply one right away. The same for the pieces of the
+// The themes, as tools Claude can call: suggest one (a card with Apply and
+// Preview in the chat) or apply one right away. The same for the pieces of the
 // ASCII Magic library, which Claude searches first.
 const texto = (t) => ({ content: [{ type: "text", text: t }] });
 const peca = (slug) => MAGIA.pecas.get(String(slug).trim().toLowerCase());
-const semPeca = (slug) => ({ ...texto(`Não existe a peça "${slug}". Use buscar_fundo para achar o nome certo.`), isError: true });
+const semPeca = (slug) => ({ ...texto(`There is no piece "${slug}". Use buscar_fundo to find the right id.`), isError: true });
 const servidorTemasPara = (j) => createSdkMcpServer({
   name: "claudinho",
   version: "0.2.0",
-  instructions: "Este app mostra papéis de parede ASCII animados atrás da conversa. Há dois tipos: os 16 temas do Claudinho (interativos, com música) e a biblioteca ASCII Magic, com " +
-    `${MAGIA.pecas.size} animações. Quando a pessoa pedir um tema ou um visual, prefira um tema do Claudinho se algum combinar; senão use buscar_fundo (em inglês: os nomes e tags da biblioteca são em inglês) e depois sugerir_fundo ou aplicar_fundo. ` +
-    "Use as ferramentas de sugerir para mostrar um cartão (a pessoa decide aplicar), e as de aplicar só se ela pedir para aplicar direto. Temas da Claudinho: " +
-    Object.entries(TEMAS).map(([id, nome]) => `${id} (${nome})`).join(", ") + ". Categorias da biblioteca: " + Object.entries(MAGIA.cats).map(([id, nome]) => `${id} (${nome})`).join(", ") + ".",
+  instructions: `This app shows animated ASCII wallpapers behind the conversation. There are two kinds: Claudinho's ${Object.keys(TEMAS).length} themes (interactive, with music) and the ASCII Magic library, with ` +
+    `${MAGIA.pecas.size} animations. When the person asks for a theme or a look, prefer a Claudinho theme if one fits; otherwise use buscar_fundo (search in English: the library's names and tags are in English) and then sugerir_fundo or aplicar_fundo. ` +
+    "Use the sugerir tools to show a card (the person decides whether to apply it), and the aplicar tools only if they ask you to apply it directly. Claudinho themes: " +
+    Object.entries(TEMAS).map(([id, nome]) => `${id} (${nome})`).join(", ") + ". Library categories: " + Object.entries(MAGIA.cats).map(([id, nome]) => `${id} (${nome})`).join(", ") + ".",
   tools: [
-    tool("sugerir_tema", "Mostra na conversa um cartão do tema, com prévia animada e os botões Aplicar e Prévia.", { tema: z.enum(Object.keys(TEMAS)) },
-      async ({ tema }) => { enviarEvento(j, { tipo: "cartao_tema", tema }); return texto(`Cartão do tema ${TEMAS[tema]} mostrado. A pessoa decide se aplica.`); }, { alwaysLoad: true }),
-    tool("aplicar_tema", "Aplica o tema no fundo do app agora.", { tema: z.enum(Object.keys(TEMAS)) },
-      async ({ tema }) => { enviarEvento(j, { tipo: "aplicar_tema", tema }); return texto(`Tema ${TEMAS[tema]} aplicado.`); }, { alwaysLoad: true }),
-    tool("buscar_fundo", "Busca animações na biblioteca ASCII Magic por palavras em inglês (ex.: ocean night, cat, rain, galaxy) e/ou categoria. Devolve até 15 peças: id, nome, categoria e descrição.",
-      { busca: z.string().describe("Palavras em inglês; vazio para listar a categoria"), categoria: z.string().optional().describe("Id da categoria, opcional") },
+    tool("sugerir_tema", "Shows a card for the theme in the conversation, with an animated preview and the Apply and Preview buttons.", { tema: z.enum(Object.keys(TEMAS)) },
+      async ({ tema }) => { enviarEvento(j, { tipo: "cartao_tema", tema }); return texto(`Card for the ${TEMAS[tema]} theme shown. The person decides whether to apply it.`); }, { alwaysLoad: true }),
+    tool("aplicar_tema", "Applies the theme to the app background now.", { tema: z.enum(Object.keys(TEMAS)) },
+      async ({ tema }) => { enviarEvento(j, { tipo: "aplicar_tema", tema }); return texto(`${TEMAS[tema]} theme applied.`); }, { alwaysLoad: true }),
+    tool("buscar_fundo", "Searches the ASCII Magic library for animations by English words (e.g. ocean night, cat, rain, galaxy) and/or category. Returns up to 15 pieces: id, name, category and description.",
+      { busca: z.string().describe("English words; empty to list the category"), categoria: z.string().optional().describe("Category id, optional") },
       async ({ busca, categoria }) => {
         const r = buscaMagia(busca, categoria || "").slice(0, 15);
-        return texto(r.length ? r.map((p) => `${p.slug} — ${p.nome} (${p.cat}): ${p.nota}`).join("\n") : "Nada encontrado. Tente outras palavras em inglês ou outra categoria.");
+        return texto(r.length ? r.map((p) => `${p.slug} — ${p.nome} (${p.cat}): ${p.nota}`).join("\n") : "Nothing found. Try other English words or another category.");
       }, { alwaysLoad: true }),
-    tool("sugerir_fundo", "Mostra na conversa um cartão de uma animação da biblioteca, com Aplicar e Prévia.", { peca: z.string().describe("Id da peça, de buscar_fundo") },
-      async ({ peca: id }) => { const p = peca(id); if (!p) return semPeca(id); enviarEvento(j, { tipo: "cartao_arte", chave: `magia:${p.slug}` }); return texto(`Cartão de ${p.nome} mostrado. A pessoa decide se aplica.`); }, { alwaysLoad: true }),
-    tool("aplicar_fundo", "Aplica uma animação da biblioteca no fundo do app agora.", { peca: z.string().describe("Id da peça, de buscar_fundo") },
-      async ({ peca: id }) => { const p = peca(id); if (!p) return semPeca(id); enviarEvento(j, { tipo: "aplicar_arte", chave: `magia:${p.slug}` }); return texto(`${p.nome} aplicada no fundo.`); }, { alwaysLoad: true }),
+    tool("sugerir_fundo", "Shows a card for a library animation in the conversation, with Apply and Preview.", { peca: z.string().describe("Piece id, from buscar_fundo") },
+      async ({ peca: id }) => { const p = peca(id); if (!p) return semPeca(id); enviarEvento(j, { tipo: "cartao_arte", chave: `magia:${p.slug}` }); return texto(`Card for ${p.nome} shown. The person decides whether to apply it.`); }, { alwaysLoad: true }),
+    tool("aplicar_fundo", "Applies a library animation to the app background now.", { peca: z.string().describe("Piece id, from buscar_fundo") },
+      async ({ peca: id }) => { const p = peca(id); if (!p) return semPeca(id); enviarEvento(j, { tipo: "aplicar_arte", chave: `magia:${p.slug}` }); return texto(`${p.nome} applied to the background.`); }, { alwaysLoad: true }),
   ],
 });
 const FERRAMENTAS_TEMA = ["sugerir_tema", "aplicar_tema", "buscar_fundo", "sugerir_fundo", "aplicar_fundo"].map((n) => `mcp__claudinho__${n}`);
@@ -144,8 +144,8 @@ function montaPrompt(texto, anexos = [], uuid) {
     if (dados && Object.values(IMAGEM).includes(mime)) imagens.push({ type: "image", source: { type: "base64", media_type: mime, data: dados } });
   }
   let t = texto;
-  if (caminhos.length) t += `${t ? "\n\n" : ""}Arquivos anexados:\n${caminhos.map((c) => `- ${c}`).join("\n")}`;
-  const conteudo = imagens.length ? [...imagens, { type: "text", text: t || "Veja a imagem anexada." }] : t;
+  if (caminhos.length) t += `${t ? "\n\n" : ""}Attached files:\n${caminhos.map((c) => `- ${c}`).join("\n")}`;
+  const conteudo = imagens.length ? [...imagens, { type: "text", text: t || "See the attached image." }] : t;
   const mensagem = { type: "user", uuid, message: { role: "user", content: conteudo }, parent_tool_use_id: null };
   return (async function* () { yield mensagem; })();
 }
@@ -157,8 +157,8 @@ async function tituloAutomatico(j, id, pergunta, resposta) {
   const dir = j.cwd;
   try {
     for await (const m of query({
-      prompt: `Dê um título curto (de 2 a 6 palavras, em português, sem aspas e sem ponto final) para esta conversa.\n\nPedido: ${pergunta.slice(0, 600)}\n\nResposta: ${resposta.slice(0, 600)}`,
-      options: { cwd: dir, model: "claude-haiku-5-5", tools: [], maxTurns: 1, persistSession: false, settingSources: [], systemPrompt: "Você só responde com um título curto." },
+      prompt: `Write a short title for this conversation: 2 to 6 words, in the same language as the request, no quotes, no final period.\n\nRequest: ${pergunta.slice(0, 600)}\n\nReply: ${resposta.slice(0, 600)}`,
+      options: { cwd: dir, model: "claude-haiku-5-5", tools: [], maxTurns: 1, persistSession: false, settingSources: [], systemPrompt: "You reply only with a short title, in the same language as the request." },
     })) if (m.type === "result" && m.subtype === "success") titulo = String(m.result || "").split("\n")[0].replace(/^["'“”*#\s]+|["'“”*.\s]+$/g, "").slice(0, 60);
   } catch {}
   if (!titulo) return;
@@ -215,22 +215,22 @@ function leMotion(conteudo, nomeArquivo) {
       return { linhas: linhas.map((l) => l.join("").replace(/\s+$/, "")), fg, bg, dur: f.duration || 1000 / fps };
     }) };
   } else if (o) {
-    throw new Error("Esse arquivo do ASCII Motion tem camadas. No ASCII Motion, use Export → JSON e importe o arquivo .json.");
+    throw new Error("This ASCII Motion file has layers. In ASCII Motion, use Export → JSON and import the .json file.");
   } else {
     const quadros = conteudo.replace(/\r/g, "").split(/\n-{3,}\n/).map((q) => ({ linhas: q.split("\n"), fg: {}, bg: {}, dur: 100 }));
     anim = { nome, w: 0, h: 0, quadros };
   }
   anim.quadros = anim.quadros.filter((q) => q.linhas.length).slice(0, 3000);
-  if (!anim.quadros.length) throw new Error("Nenhum quadro no arquivo.");
+  if (!anim.quadros.length) throw new Error("There are no frames in this file.");
   anim.w = Math.min(400, Math.max(anim.w || 0, ...anim.quadros.map((q) => Math.max(0, ...q.linhas.map((l) => [...l].length)))));
   anim.h = Math.min(400, Math.max(anim.h || 0, ...anim.quadros.map((q) => q.linhas.length)));
   if (!anim.fundo || anim.fundo === "transparent") anim.fundo = "#0d0d0f";
   return anim;
 }
 function importaMotion(arquivo) {
-  if (fs.statSync(arquivo).size > 40 * 1024 * 1024) throw new Error("Arquivo grande demais (máx. 40 MB).");
+  if (fs.statSync(arquivo).size > 40 * 1024 * 1024) throw new Error("This file is too large (40 MB max).");
   const anim = leMotion(fs.readFileSync(arquivo, "utf8"), arquivo);
-  const base = anim.nome.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "animacao";
+  const base = anim.nome.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "animation";
   anim.id = `${base}-${crypto.randomBytes(3).toString("hex")}`;
   fs.mkdirSync(pastaMotion(), { recursive: true });
   fs.writeFileSync(path.join(pastaMotion(), anim.id + ".json"), JSON.stringify(anim));
@@ -242,11 +242,11 @@ const idMotion = (id) => String(id).replace(/[^a-z0-9-]/g, "");
 // the app icon, copied into the app's data folder so they keep working if the
 // originals move. The window gets them back as file:// URLs.
 const TIPOS = {
-  fundos: { nome: "Imagem, GIF ou vídeo", ext: ["png", "jpg", "jpeg", "webp", "gif", "avif", "mp4", "webm", "mov", "m4v"] },
-  sons: { nome: "Som", ext: ["mp3", "wav", "ogg", "m4a", "flac", "aac", "opus"] },
-  musica: { nome: "Música", ext: ["mp3", "wav", "ogg", "m4a", "flac", "aac", "opus"] },
-  fontes: { nome: "Fonte", ext: ["ttf", "otf", "woff", "woff2"] },
-  icone: { nome: "Ícone", ext: ["png", "ico", "jpg", "jpeg"] },
+  fundos: { nome: "Image, GIF or video", um: "an image, GIF or video", ext: ["png", "jpg", "jpeg", "webp", "gif", "avif", "mp4", "webm", "mov", "m4v"] },
+  sons: { nome: "Sound", um: "a sound", ext: ["mp3", "wav", "ogg", "m4a", "flac", "aac", "opus"] },
+  musica: { nome: "Music", um: "music", ext: ["mp3", "wav", "ogg", "m4a", "flac", "aac", "opus"] },
+  fontes: { nome: "Font", um: "a font", ext: ["ttf", "otf", "woff", "woff2"] },
+  icone: { nome: "Icon", um: "an icon", ext: ["png", "ico", "jpg", "jpeg"] },
 };
 const pastaPessoal = (tipo) => path.join(app.getPath("userData"), "pessoal", tipo);
 const itemPessoal = (tipo, arquivo) => ({ id: arquivo, nome: arquivo.replace(/^[0-9a-f]{6}-/, "").replace(/\.[^.]+$/, ""), url: pathToFileURL(path.join(pastaPessoal(tipo), arquivo)).href, ext: path.extname(arquivo).slice(1).toLowerCase() });
@@ -258,8 +258,8 @@ function listaPessoal(tipo) {
 }
 function copiaPessoal(tipo, origem, nome) {
   const ext = path.extname(origem).slice(1).toLowerCase();
-  if (!TIPOS[tipo]?.ext.includes(ext)) throw new Error(`Formato .${ext} não serve para ${TIPOS[tipo]?.nome.toLowerCase() || tipo}.`);
-  const base = (nome || path.basename(origem, path.extname(origem))).replace(/[^\p{L}\p{N} _().-]+/gu, "").trim().slice(0, 60) || tipo;
+  if (!TIPOS[tipo]?.ext.includes(ext)) throw new Error(`A .${ext} file can't be used as ${TIPOS[tipo]?.um || tipo}.`);
+  const base = (nome || path.basename(origem, path.extname(origem))).replace(/[^\p{L}\p{N} _().-]+/gu, "").trim().slice(0, 60) || "Untitled";
   const arquivo = `${crypto.randomBytes(3).toString("hex")}-${base}.${ext}`;
   fs.mkdirSync(pastaPessoal(tipo), { recursive: true });
   fs.copyFileSync(origem, path.join(pastaPessoal(tipo), arquivo));
@@ -303,7 +303,7 @@ async function turno(j, texto, anexos) {
         if (toolName === "AskUserQuestion") ev({ tipo: "pergunta", id, perguntas: input.questions || [] });
         else ev({ tipo: "permissao", id, ferramenta: toolName, entrada: input, motivo: decisionReason ?? null, temSempre: !!suggestions?.length });
         signal.addEventListener("abort", () => {
-          if (pendentes.delete(id)) { resolve({ behavior: "deny", message: "Cancelado." }); ev({ tipo: "permissao_fim", id }); }
+          if (pendentes.delete(id)) { resolve({ behavior: "deny", message: "Canceled." }); ev({ tipo: "permissao_fim", id }); }
         });
       }),
     },
@@ -333,7 +333,7 @@ async function turno(j, texto, anexos) {
         // What the last request carried is how full the context is.
         const u = msg.message.usage;
         if (u) contexto = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0);
-        if (msg.error) ev({ tipo: "erro", texto: `Erro da API: ${msg.error}` });
+        if (msg.error) ev({ tipo: "erro", texto: `API error: ${msg.error}` });
       } else if (msg.type === "user" && !msg.parent_tool_use_id && Array.isArray(msg.message?.content)) {
         for (const b of msg.message.content) {
           if (b.type === "tool_result") {
@@ -360,20 +360,22 @@ async function turno(j, texto, anexos) {
   }
 }
 
-// History of a Claude Code session, reduced to what the window draws.
+// History of a Claude Code session, reduced to what the window draws. Messages
+// Claude Code injects, and its own interruption marker, are not the person's.
+const INTERROMPIDO = /^\s*\[Request interrupted by user(?: for tool use)?\]\s*$/;
 async function historico(id, dir) {
   const msgs = await getSessionMessages(id, dir ? { dir } : undefined);
   const out = [];
   for (const m of msgs) {
     if (m.parent_tool_use_id) continue;
     const c = m.message?.content;
-    if (m.isMeta || m.isCompactSummary) continue;
+    if (m.isMeta || m.is_meta || m.isCompactSummary) continue;
     const quando = m.timestamp;
     if (m.type === "user") {
-      if (typeof c === "string") { if (!c.trimStart().startsWith("<")) out.push({ papel: "eu", texto: c, uuid: m.uuid, quando }); }
+      if (typeof c === "string") { if (!c.trimStart().startsWith("<") && !INTERROMPIDO.test(c)) out.push({ papel: "eu", texto: c, uuid: m.uuid, quando }); }
       else if (Array.isArray(c)) {
         const t = c.filter((b) => b.type === "text").map((b) => b.text).join("\n"), imagens = c.filter((b) => b.type === "image").length;
-        if ((t && !t.startsWith("<")) || imagens) out.push({ papel: "eu", texto: t, imagens, uuid: m.uuid, quando });
+        if ((t && !t.startsWith("<") && !INTERROMPIDO.test(t)) || imagens) out.push({ papel: "eu", texto: t, imagens, uuid: m.uuid, quando });
       }
     } else if (m.type === "assistant" && Array.isArray(c)) {
       for (const b of c) {
@@ -462,19 +464,19 @@ ipcMain.handle("estado", (e) => ({ ...config, cwd: J(e).cwd, sessionId: J(e).ses
 ipcMain.handle("enviar", (e, texto, anexos) => {
   const j = J(e);
   if (j.atual) return false;
-  if (j.sessionId && emOutra(j, j.sessionId)) { enviarEvento(j, { tipo: "erro", texto: "Essa conversa está rodando em outra janela. Espere ela terminar." }); return false; }
+  if (j.sessionId && emOutra(j, j.sessionId)) { enviarEvento(j, { tipo: "erro", texto: "This conversation is running in another window. Wait for it to finish." }); return false; }
   turno(j, String(texto), Array.isArray(anexos) ? anexos : []); return true;
 });
 ipcMain.handle("janela_nova", (_e, sessao) => { criarJanela(sessao || undefined); });
 ipcMain.handle("comandos", async (e) => { try { return await comandos(J(e)); } catch (e) { console.log("[comandos]", e?.message || e); return []; } });
 ipcMain.handle("anexar", async (e) => {
-  const r = await dialog.showOpenDialog(J(e).win, { title: "Anexar arquivos", defaultPath: J(e).cwd, properties: ["openFile", "multiSelections"] });
+  const r = await dialog.showOpenDialog(J(e).win, { title: "Attach files", defaultPath: J(e).cwd, properties: ["openFile", "multiSelections"] });
   return r.canceled ? [] : r.filePaths;
 });
 ipcMain.handle("motion_importar", async (e, caminho) => {
   let arquivo = caminho;
   if (!arquivo) {
-    const r = await dialog.showOpenDialog(J(e).win, { title: "Importar animação do ASCII Motion", filters: [{ name: "ASCII Motion", extensions: ["json", "asciimtn", "txt"] }], properties: ["openFile"] });
+    const r = await dialog.showOpenDialog(J(e).win, { title: "Import an ASCII Motion animation", filters: [{ name: "ASCII Motion", extensions: ["json", "asciimtn", "txt"] }], properties: ["openFile"] });
     if (r.canceled || !r.filePaths[0]) return null;
     arquivo = r.filePaths[0];
   }
@@ -489,7 +491,7 @@ ipcMain.handle("parar", async (e) => { const a = J(e).atual; if (a) { try { awai
 ipcMain.handle("permissao", (_e, { id, decisao }) => {
   const p = pendentes.get(id); if (!p) return;
   pendentes.delete(id);
-  if (decisao === "negar") p.resolve({ behavior: "deny", message: "A pessoa negou." });
+  if (decisao === "negar") p.resolve({ behavior: "deny", message: "The person denied this." });
   else {
     p.resolve({ behavior: "allow", updatedPermissions: decisao === "sempre" ? p.suggestions : undefined });
     // Approving a plan leaves plan mode: the next turns may edit (asking first).
@@ -556,8 +558,8 @@ ipcMain.handle("novidades", async () => {
   let texto = "";
   try {
     for await (const m of query({
-      prompt: "Pesquise na web as novidades mais recentes (últimas semanas) sobre a Anthropic, o Claude e o Claude Code. Responda só com 4 frases curtas em português do Brasil, uma por linha, sem marcadores nem links, cada uma com um fato novo e concreto (no máximo 120 caracteres cada). Se não achar nada recente, responda vazio.",
-      options: { cwd: app.getPath("home"), model: "claude-haiku-5-5", tools: ["WebSearch"], allowedTools: ["WebSearch"], maxTurns: 4, persistSession: false, settingSources: [], systemPrompt: "Você pesquisa e resume notícias com precisão. Nunca invente." },
+      prompt: "Search the web for the latest news (past few weeks) about Anthropic, Claude and Claude Code. Reply only with 4 short sentences in English, one per line, no bullets or links, each with one new, concrete fact (120 characters at most each). If you find nothing recent, reply with nothing.",
+      options: { cwd: app.getPath("home"), model: "claude-haiku-5-5", tools: ["WebSearch"], allowedTools: ["WebSearch"], maxTurns: 4, persistSession: false, settingSources: [], systemPrompt: "You research and summarize news accurately. Never make anything up." },
     })) if (m.type === "result" && m.subtype === "success") texto = String(m.result || "");
   } catch {}
   const itens = texto.split(/\r?\n/).map((l) => l.replace(/^[-*•\d.\s]+/, "").trim()).filter((l) => l.length > 15 && l.length < 200).slice(0, 5);
@@ -571,14 +573,14 @@ ipcMain.handle("abrir_arquivo", (_e, caminho, naPasta) => { if (!caminho || !fs.
 ipcMain.handle("responder", (_e, { id, respostas }) => {
   const p = pendentes.get(id); if (!p) return;
   pendentes.delete(id);
-  if (!respostas) p.resolve({ behavior: "deny", message: "A pessoa preferiu não responder." });
+  if (!respostas) p.resolve({ behavior: "deny", message: "The person chose not to answer." });
   else p.resolve({ behavior: "allow", updatedInput: { ...p.input, answers: respostas } });
 });
 // Undo: put the files back as they were when a message was sent. A short
 // query on the conversation does it when no turn is running.
 ipcMain.handle("desfazer", async (e, { uuid, simular }) => {
   const { sessionId, atual, cwd } = J(e);
-  if (!sessionId || !uuid) return { canRewind: false, error: "Sem conversa." };
+  if (!sessionId || !uuid) return { canRewind: false, error: "No conversation." };
   if (atual) return await atual.q.rewindFiles(uuid, { dryRun: !!simular }).catch((e) => ({ canRewind: false, error: String(e.message || e) }));
   const ac = new AbortController();
   let solta;
@@ -623,8 +625,8 @@ function titulosDoApp() {
 // worked in (the terminal, the Claude app, other windows: all the same files).
 // Scratch folders the Claude app makes for loose chats count as one project.
 const projeto = (cwd) => {
-  if (!cwd) return "Sem pasta";
-  if (/[\\/]scratch-workspaces[\\/]|[\\/]scratch-\d{4}-\d\d-\d\d-[0-9a-f]+$/i.test(cwd)) return "Rascunhos";
+  if (!cwd) return "No folder";
+  if (/[\\/]scratch-workspaces[\\/]|[\\/]scratch-\d{4}-\d\d-\d\d-[0-9a-f]+$/i.test(cwd)) return "Scratch";
   return cwd.split(/[\\/]/).filter(Boolean).pop();
 };
 ipcMain.handle("sessoes", async (e, { todas } = {}) => {
@@ -633,7 +635,7 @@ ipcMain.handle("sessoes", async (e, { todas } = {}) => {
     return lista.map((s) => {
       const a = doApp.get(s.sessionId);
       // a name the person gave wins (in the app or here); then the app's own title
-      const titulo = (a?.doUsuario && a.titulo) || s.customTitle || a?.titulo || s.summary || s.firstPrompt || "Sem título";
+      const titulo = (a?.doUsuario && a.titulo) || s.customTitle || a?.titulo || s.summary || s.firstPrompt || "Untitled";
       return { id: s.sessionId, titulo, quando: Math.max(s.lastModified || 0, a?.quando || 0), cwd: s.cwd || "", projeto: projeto(s.cwd), doApp: !!a, arquivada: !!a?.arquivada };
     }).filter((s) => !s.arquivada);
   } catch { return []; }
@@ -654,20 +656,20 @@ ipcMain.handle("ramificar", async (e, { id, uuid, titulo, cwd }) => {
     const dir = cwd && fs.existsSync(cwd) ? cwd : j.cwd;
     const r = await forkSession(origem, { dir, upToMessageId: uuid || undefined, title: titulo || undefined });
     j.cwd = dir; j.sessionId = r.sessionId;
-    return { id: r.sessionId, titulo: titulo || "Ramo", cwd: dir };
+    return { id: r.sessionId, titulo: titulo || "Branch", cwd: dir };
   } catch (e) { console.log("[ramificar]", e?.message || e); return null; }
 });
 // Export a conversation as Markdown, where the person chooses.
 ipcMain.handle("exportar", async (e, { id, titulo, cwd }) => {
-  const nome = (titulo || "conversa").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "conversa";
-  const r = await dialog.showSaveDialog(J(e).win, { title: "Exportar conversa", defaultPath: path.join(app.getPath("documents"), nome + ".md"), filters: [{ name: "Markdown", extensions: ["md"] }] });
+  const nome = (titulo || "conversation").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "conversation";
+  const r = await dialog.showSaveDialog(J(e).win, { title: "Export conversation", defaultPath: path.join(app.getPath("documents"), nome + ".md"), filters: [{ name: "Markdown", extensions: ["md"] }] });
   if (r.canceled || !r.filePath) return null;
   try {
-  const partes = [`# ${titulo || "Conversa"}`, ""];
+  const partes = [`# ${titulo || "Conversation"}`, ""];
   for (const m of await historico(id, cwd || J(e).cwd)) {
-    if (m.papel === "eu") partes.push(`**Você:**${m.imagens ? ` _(${m.imagens} imagem${m.imagens > 1 ? "ns" : ""})_` : ""}`, "", m.texto || "", "");
+    if (m.papel === "eu") partes.push(`**You:**${m.imagens ? ` _(${m.imagens} image${m.imagens > 1 ? "s" : ""})_` : ""}`, "", m.texto || "", "");
     else if (m.papel === "claude") partes.push("**Claude:**", "", m.texto, "");
-    else partes.push(`> Ferramenta: ${m.nome}`, "");
+    else partes.push(`> Tool: ${m.nome}`, "");
   }
   fs.writeFileSync(r.filePath, partes.join("\n"));
   return r.filePath;
@@ -705,7 +707,7 @@ ipcMain.handle("apagar", async (e, id, cwd) => {
 ipcMain.handle("pasta", async (e) => {
   const j = J(e);
   if (j.atual) return null;
-  const r = await dialog.showOpenDialog(j.win, { title: "Pasta do projeto", defaultPath: j.cwd, properties: ["openDirectory"] });
+  const r = await dialog.showOpenDialog(j.win, { title: "Project folder", defaultPath: j.cwd, properties: ["openDirectory"] });
   if (r.canceled || !r.filePaths[0]) return null;
   config.cwd = j.cwd = r.filePaths[0]; j.sessionId = null; salvarConfig(); return j.cwd;
 });
@@ -723,10 +725,10 @@ ipcMain.handle("visual_salvar", (_e, visual) => {
 });
 ipcMain.handle("pessoal_lista", (_e, tipo) => listaPessoal(tipo));
 ipcMain.handle("pessoal_importar", async (e, tipo, caminhos) => {
-  if (!TIPOS[tipo]) return { erro: "Tipo desconhecido." };
+  if (!TIPOS[tipo]) return { erro: "Unknown type." };
   let lista = Array.isArray(caminhos) ? caminhos.filter(Boolean) : [];
   if (!lista.length) {
-    const r = await dialog.showOpenDialog(J(e).win, { title: `Escolher ${TIPOS[tipo].nome.toLowerCase()}`, filters: [{ name: TIPOS[tipo].nome, extensions: TIPOS[tipo].ext }], properties: ["openFile", ...(tipo === "icone" ? [] : ["multiSelections"])] });
+    const r = await dialog.showOpenDialog(J(e).win, { title: `Choose ${TIPOS[tipo].um}`, filters: [{ name: TIPOS[tipo].nome, extensions: TIPOS[tipo].ext }], properties: ["openFile", ...(tipo === "icone" ? [] : ["multiSelections"])] });
     if (r.canceled) return { itens: [] };
     lista = r.filePaths;
   }
@@ -746,7 +748,7 @@ ipcMain.handle("conta_salvar", (_e, { entrar, chave }) => {
   if (typeof chave === "string") {
     const c = chave.trim();
     if (!c) delete config.chaveApi;
-    else if (!safeStorage.isEncryptionAvailable()) return { erro: "O sistema não oferece armazenamento seguro para a chave." };
+    else if (!safeStorage.isEncryptionAvailable()) return { erro: "This Mac has no secure storage available for the key." };
     else config.chaveApi = safeStorage.encryptString(c).toString("base64");
   }
   salvarConfig();
