@@ -3,10 +3,9 @@
 // messages are forwarded to the window as small events, and tool permission
 // requests wait for the person's answer in the window.
 
-import { app, BrowserWindow, ipcMain, dialog, shell, globalShortcut, nativeImage, protocol, net, safeStorage } from "electron";
+import { app, BrowserWindow, ipcMain, dialog, shell, globalShortcut, nativeImage, safeStorage } from "electron";
 import { query as querySdk, listSessions, getSessionMessages, renameSession, deleteSession, forkSession, createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import atualizador from "electron-updater";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -18,19 +17,15 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 // ---- which Claude Code runs, and how it signs in --------------------------------------
 // The installer does not carry Claude Code: the app uses the one the person
-// installed (where claude, the native installer's folder, or npm's). In
+// installed (which claude, or the native installer's folder). In
 // development the SDK's own copy is the fallback. Sign-in is Claude Code's own
 // login, or an Anthropic API key the person saves here (encrypted by the OS).
 let claudeExe;
 function acharClaude() {
   if (claudeExe !== undefined) return claudeExe;
-  const home = os.homedir(), appdata = process.env.APPDATA || "";
-  const candidatos = [process.env.CLAUDE_CODE_PATH, path.join(home, ".local", "bin", "claude.exe"), path.join(home, ".local", "bin", "claude")];
-  try { candidatos.push(...execFileSync(process.platform === "win32" ? "where" : "which", ["claude"], { encoding: "utf8", windowsHide: true }).split(/\r?\n/).map((x) => x.trim()).filter(Boolean)); } catch {}
-  candidatos.push(path.join(appdata, "npm", "node_modules", "@anthropic-ai", "claude-code", "cli.js"));
-  // an npm .cmd shim points at the package's cli.js, which the SDK runs with node
-  const real = (c) => (/\.cmd$/i.test(c) ? path.join(path.dirname(c), "node_modules", "@anthropic-ai", "claude-code", "cli.js") : c);
-  claudeExe = candidatos.filter(Boolean).map(real).find((c) => { try { return fs.statSync(c).isFile(); } catch { return false; } }) || null;
+  const candidatos = [process.env.CLAUDE_CODE_PATH, path.join(os.homedir(), ".local", "bin", "claude")];
+  try { candidatos.push(execFileSync("which", ["claude"], { encoding: "utf8" }).trim()); } catch {}
+  claudeExe = candidatos.filter(Boolean).find((c) => { try { return fs.statSync(c).isFile(); } catch { return false; } }) || null;
   return claudeExe;
 }
 const temClaudeEmbutido = () => { try { return fs.existsSync(path.join(path.dirname(fileURLToPath(import.meta.resolve("@anthropic-ai/claude-agent-sdk"))), "..", "claude-agent-sdk-" + process.platform + "-" + process.arch)); } catch { return false; } };
@@ -87,9 +82,7 @@ const J = (e) => janelas.get(e.sender.id);
 const pendentes = new Map(); // permission request id -> { resolve, suggestions, input }
 
 function lerConfig() {
-  // Settings saved under the app's earlier names are carried over.
-  const antigos = ["Tessela", "claude-vivo"].map((n) => path.join(app.getPath("appData"), n, "config.json"));
-  for (const p of [configPath(), ...antigos]) { try { config = { ...config, ...JSON.parse(fs.readFileSync(p, "utf8")) }; break; } catch {} }
+  try { config = { ...config, ...JSON.parse(fs.readFileSync(configPath(), "utf8")) }; } catch {}
   if (!fs.existsSync(config.cwd)) config.cwd = app.getPath("home");
 }
 function salvarConfig() {
@@ -261,7 +254,7 @@ function listaPessoal(tipo) {
   if (!TIPOS[tipo]) return [];
   let itens = [];
   try { itens = fs.readdirSync(pastaPessoal(tipo)).filter((f) => TIPOS[tipo].ext.includes(path.extname(f).slice(1).toLowerCase())).map((f) => itemPessoal(tipo, f)); } catch {}
-  return tipo === "fundos" ? [...itens, ...listaWeb()] : itens;
+  return itens;
 }
 function copiaPessoal(tipo, origem, nome) {
   const ext = path.extname(origem).slice(1).toLowerCase();
@@ -274,84 +267,6 @@ function copiaPessoal(tipo, origem, nome) {
 }
 const arquivoPessoal = (tipo, id) => path.join(pastaPessoal(tipo), path.basename(String(id)));
 
-// Wallpaper Engine (Steam): the video and web wallpapers the person has. Scenes
-// are drawn by Wallpaper Engine's own renderer and only run inside it, so they
-// are counted and left out. A web wallpaper is copied whole and runs in a
-// sandboxed frame with no access to the app.
-function bibliotecasSteam() {
-  let raiz = "C:\\Program Files (x86)\\Steam";
-  try {
-    const r = execFileSync("reg", ["query", "HKCU\\Software\\Valve\\Steam", "/v", "SteamPath"], { encoding: "utf8", windowsHide: true });
-    const m = /SteamPath\s+REG_SZ\s+(.+)/.exec(r); if (m) raiz = m[1].trim();
-  } catch {}
-  // the registry and libraryfolders.vdf spell the same folder in different case
-  const libs = new Map(), poe = (p) => { const n = path.normalize(p); libs.set(n.toLowerCase(), libs.get(n.toLowerCase()) || n); };
-  poe(raiz);
-  try { for (const m of fs.readFileSync(path.join(raiz, "steamapps", "libraryfolders.vdf"), "utf8").matchAll(/"path"\s+"([^"]+)"/g)) poe(m[1].replace(/\\\\/g, "\\")); } catch {}
-  return [...libs.values()];
-}
-const lerProjeto = (pasta) => { try { return JSON.parse(fs.readFileSync(path.join(pasta, "project.json"), "utf8").replace(/^\uFEFF/, "")); } catch { return null; } };
-function listaWallpaperEngine() {
-  const itens = [], vistos = new Set();
-  let cenas = 0, achou = false;
-  for (const lib of bibliotecasSteam()) {
-    const we = path.join(lib, "steamapps", "common", "wallpaper_engine", "projects");
-    for (const base of [path.join(lib, "steamapps", "workshop", "content", "431960"), path.join(we, "myprojects"), path.join(we, "defaultprojects")]) {
-      let pastas; try { pastas = fs.readdirSync(base, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { continue; }
-      achou = true;
-      for (const d of pastas) {
-        const pasta = path.join(base, d.name), p = lerProjeto(pasta);
-        if (!p || vistos.has(pasta)) continue;
-        vistos.add(pasta);
-        const tipo = String(p.type || "").toLowerCase();
-        if (tipo !== "video" && tipo !== "web") { if (tipo === "scene") cenas++; continue; }
-        if (!p.file || !fs.existsSync(path.join(pasta, p.file))) continue;
-        const prev = p.preview && path.join(pasta, p.preview);
-        itens.push({ pasta, nome: String(p.title || d.name).trim().slice(0, 80), tipo, preview: prev && fs.existsSync(prev) ? pathToFileURL(prev).href : null });
-      }
-    }
-  }
-  itens.sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
-  return { achou, itens, cenas };
-}
-// Shims so a web wallpaper starts the way it does inside Wallpaper Engine: its
-// audio and media hooks exist (and stay quiet), and its settings arrive with
-// the defaults from project.json once the page has loaded.
-const shimWeb = (props) => `// Claudinho: o que o Wallpaper Engine daria a este papel de parede.
-(function () {
-  var nada = function () {};
-  ["wallpaperRegisterAudioListener", "wallpaperRegisterMediaStatusListener", "wallpaperRegisterMediaPropertiesListener", "wallpaperRegisterMediaThumbnailListener", "wallpaperRegisterMediaPlaybackListener", "wallpaperRegisterMediaTimelineListener"].forEach(function (k) { window[k] = nada; });
-  window.addEventListener("load", function () {
-    var l = window.wallpaperPropertyListener || {};
-    try { if (l.applyGeneralProperties) l.applyGeneralProperties({ fps: 60 }); } catch (e) {}
-    try { if (l.applyUserProperties) l.applyUserProperties(${JSON.stringify(props || {})}); } catch (e) {}
-    try { if (l.setPaused) l.setPaused(false); } catch (e) {}
-  });
-})();
-`;
-const pastaWeb = () => path.join(app.getPath("userData"), "pessoal", "web");
-function listaWeb() {
-  let dirs; try { dirs = fs.readdirSync(pastaWeb(), { withFileTypes: true }).filter((d) => d.isDirectory()); } catch { return []; }
-  return dirs.flatMap((d) => {
-    try {
-      const m = JSON.parse(fs.readFileSync(path.join(pastaWeb(), d.name, "claudinho.json"), "utf8"));
-      return [{ id: d.name, nome: m.nome, ext: "web", url: `claudinho-we://${d.name}/${m.file.split(/[\\/]/).map(encodeURIComponent).join("/")}`, preview: m.preview ? pathToFileURL(path.join(pastaWeb(), d.name, m.preview)).href : null }];
-    } catch { return []; }
-  });
-}
-function importaWallpaperEngine(pasta) {
-  if (!listaWallpaperEngine().itens.some((i) => i.pasta === pasta)) throw new Error("Esse papel de parede não está mais na biblioteca do Wallpaper Engine.");
-  const p = lerProjeto(pasta), nome = String(p.title || "Wallpaper Engine").trim().slice(0, 60);
-  if (String(p.type).toLowerCase() === "video") return copiaPessoal("fundos", path.join(pasta, p.file), nome);
-  const id = `${crypto.randomBytes(3).toString("hex")}-${nome.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "web"}`;
-  const dest = path.join(pastaWeb(), id);
-  fs.cpSync(pasta, dest, { recursive: true });
-  fs.writeFileSync(path.join(dest, "claudinho-we.js"), shimWeb(p.general?.properties));
-  const html = path.join(dest, p.file), h = fs.readFileSync(html, "utf8"), tag = '<script src="claudinho-we.js"></script>';
-  fs.writeFileSync(html, /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, (m) => m + tag) : tag + h);
-  fs.writeFileSync(path.join(dest, "claudinho.json"), JSON.stringify({ nome, file: p.file, preview: p.preview || null }));
-  return listaWeb().find((i) => i.id === id);
-}
 // The window icon: the person's own, or the mosaic mark.
 function aplicaIcone() {
   const id = config.visual?.icone;
@@ -453,11 +368,12 @@ async function historico(id, dir) {
     if (m.parent_tool_use_id) continue;
     const c = m.message?.content;
     if (m.isMeta || m.isCompactSummary) continue;
+    const quando = m.timestamp;
     if (m.type === "user") {
-      if (typeof c === "string") { if (!c.trimStart().startsWith("<")) out.push({ papel: "eu", texto: c, uuid: m.uuid }); }
+      if (typeof c === "string") { if (!c.trimStart().startsWith("<")) out.push({ papel: "eu", texto: c, uuid: m.uuid, quando }); }
       else if (Array.isArray(c)) {
         const t = c.filter((b) => b.type === "text").map((b) => b.text).join("\n"), imagens = c.filter((b) => b.type === "image").length;
-        if ((t && !t.startsWith("<")) || imagens) out.push({ papel: "eu", texto: t, imagens, uuid: m.uuid });
+        if ((t && !t.startsWith("<")) || imagens) out.push({ papel: "eu", texto: t, imagens, uuid: m.uuid, quando });
       }
     } else if (m.type === "assistant" && Array.isArray(c)) {
       for (const b of c) {
@@ -476,7 +392,6 @@ function criarJanela(sessao) {
     backgroundColor: "#262624",
     title: config.visual?.nome || "Claudinho",
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: "#00000000", symbolColor: "#e9e6e1", height: 44 },
     webPreferences: { preload: path.join(here, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: !!process.env.VIVO_GRAVAR },
   });
   // VIVO_GRAVAR="pasta" (tests and demo videos): the window renders offscreen
@@ -533,8 +448,6 @@ function criarJanela(sessao) {
         for (const p of m) por[p.type] = (por[p.type] || 0) + p.cpu.percentCPUUsage;
         console.log("[metricas]", JSON.stringify(Object.fromEntries(Object.entries(por).map(([k, v]) => [k, +v.toFixed(1)]))), "total", m.reduce((a, p) => a + p.cpu.percentCPUUsage, 0).toFixed(1));
       }
-      // VIVO_QUADRO="expressão" runs in every frame inside the window (web wallpapers)
-      if (process.env.VIVO_QUADRO) for (const f of win.webContents.mainFrame.frames) try { console.log("[quadro]", f.url, JSON.stringify(await f.executeJavaScript(process.env.VIVO_QUADRO, true))); } catch (e) { console.log("[quadro] erro:", e.message); }
       if (process.env.VIVO_FOTO) fs.writeFileSync(process.env.VIVO_FOTO, (await win.webContents.capturePage()).toPNG());
     }, 4500);
     if (process.env.VIVO_TESTE) turno(j, process.env.VIVO_TESTE, process.env.VIVO_ANEXO ? [{ caminho: process.env.VIVO_ANEXO }] : []);
@@ -681,15 +594,8 @@ ipcMain.handle("nova", (e) => { const j = J(e); if (!j.atual) j.sessionId = null
 // writes. Reading those records lets the list use the same names the person
 // sees there. Read-only; files are re-read only when they change.
 const pastasDoApp = () => {
-  const bases = [path.join(process.env.LOCALAPPDATA || "", "Claude-Data"), path.join(app.getPath("appData"), "Claude")];
-  const out = [];
-  for (const b of bases) {
-    try {
-      if (fs.existsSync(path.join(b, "claude-code-sessions"))) out.push(path.join(b, "claude-code-sessions"));
-      for (const d of fs.readdirSync(b)) if (fs.existsSync(path.join(b, d, "claude-code-sessions"))) out.push(path.join(b, d, "claude-code-sessions"));
-    } catch {}
-  }
-  return out;
+  const p = path.join(app.getPath("appData"), "Claude", "claude-code-sessions");
+  return fs.existsSync(p) ? [p] : [];
 };
 const registrosDoApp = new Map(); // file -> { mtime, info }
 function titulosDoApp() {
@@ -830,9 +736,7 @@ ipcMain.handle("pessoal_importar", async (e, tipo, caminhos) => {
 });
 ipcMain.handle("pessoal_apagar", (_e, tipo, id) => {
   try {
-    const web = path.join(pastaWeb(), path.basename(String(id)));
-    if (tipo === "fundos" && fs.existsSync(path.join(web, "claudinho.json"))) fs.rmSync(web, { recursive: true, force: true });
-    else if (TIPOS[tipo]) fs.unlinkSync(arquivoPessoal(tipo, id));
+    if (TIPOS[tipo]) fs.unlinkSync(arquivoPessoal(tipo, id));
     return true;
   } catch { return false; }
 });
@@ -848,20 +752,7 @@ ipcMain.handle("conta_salvar", (_e, { entrar, chave }) => {
   salvarConfig();
   return { entrar: config.entrar || "login", temChave: !!config.chaveApi };
 });
-ipcMain.handle("we_lista", () => listaWallpaperEngine());
-ipcMain.handle("we_importar", async (_e, pasta) => { try { return { item: importaWallpaperEngine(String(pasta)) }; } catch (e) { return { erro: String(e.message || e) }; } });
-ipcMain.handle("barra", (e, claro) => { try { J(e).win.setTitleBarOverlay({ color: "#00000000", symbolColor: claro ? "#10323c" : "#e9e6e1" }); } catch {} });
 ipcMain.handle("link", (_e, url) => { if (/^https?:/.test(url)) shell.openExternal(url); });
-
-// The app was called Tessela before: its window storage (theme, sound, the
-// intro already seen) and imported animations come along on the first start.
-function trazDoNomeAntigo() {
-  const antes = path.join(app.getPath("appData"), "Tessela"), agora = app.getPath("userData");
-  for (const item of ["Local Storage", "motion"]) {
-    const de = path.join(antes, item), para = path.join(agora, item);
-    try { if (fs.existsSync(de) && !fs.existsSync(para)) fs.cpSync(de, para, { recursive: true }); } catch {}
-  }
-}
 
 // Sync: any conversation written anywhere (the terminal, the Claude app,
 // another window) updates every window's list a moment later.
@@ -884,81 +775,19 @@ function atalhoGlobal() {
   });
 }
 
-// One identity for the window and its shortcuts, so a pinned shortcut and the
-// open window share one taskbar button and one icon.
-const APP_ID = "com.claudinho.app";
-app.setAppUserModelId(APP_ID);
-// the canvases, videos and web wallpapers go straight to the GPU
+// the canvases and videos go straight to the GPU
 app.commandLine.appendSwitch("enable-gpu-rasterization");
 app.commandLine.appendSwitch("enable-zero-copy");
 // Test runs (VIVO_PASTA / VIVO_JS) use a profile of their own, so they never
 // touch the person's settings and can run with the app open.
 if (process.env.VIVO_PASTA || process.env.VIVO_JS) app.setPath("userData", path.join(app.getPath("appData"), process.env.VIVO_PERFIL || "Claudinho-teste"));
-if (!process.env.VIVO_ATALHOS && !app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) app.quit();
 app.on("second-instance", () => {
   const w = principal?.win; if (!w) return;
   if (w.isMinimized()) w.restore(); w.show(); w.focus();
 });
-// Shortcuts that open the app with its icon: the Start Menu (where Windows
-// lets you pin it to the taskbar) and the project folder.
-// Run once with VIVO_ATALHOS=1.
-function criaAtalhos() {
-  const alvo = { target: process.execPath, args: `"${app.getAppPath()}"`, cwd: app.getAppPath(), icon: path.join(here, "icone.ico"), iconIndex: 0, appUserModelId: APP_ID, description: "Claudinho: o Claude Code com papéis de parede vivos" };
-  const lugares = [path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", "Claudinho.lnk"), path.join(app.getAppPath(), "Claudinho.lnk")];
-  for (const l of lugares) console.log("[atalho]", shell.writeShortcutLink(l, fs.existsSync(l) ? "replace" : "create", alvo) ? "ok" : "falhou", l);
-}
-
-// Web wallpapers are served from claudinho-we://<id>/…: in a sandboxed frame a
-// file:// page can't load its own scripts and images, a page on its own scheme
-// can, and still can't reach anything outside its folder.
-protocol.registerSchemesAsPrivileged([{ scheme: "claudinho-we", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
-function servePapelWeb() {
-  protocol.handle("claudinho-we", async (req) => {
-    const u = new URL(req.url), raiz = path.join(pastaWeb(), path.basename(u.hostname));
-    const arquivo = path.normalize(path.join(raiz, decodeURIComponent(u.pathname)));
-    if (!arquivo.startsWith(raiz + path.sep)) return new Response("", { status: 403 });
-    try {
-      const r = await net.fetch(pathToFileURL(arquivo).href);
-      return new Response(r.body, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/octet-stream", "access-control-allow-origin": "*" } });
-    } catch { return new Response("", { status: 404 }); }
-  });
-}
-
-// ---- updates ---------------------------------------------------------------------------
-// The installed app looks for a new release on GitHub (latest.yml next to the
-// installer) a little after it opens and every six hours, downloads it in the
-// background and tells the windows. It installs on "Reiniciar agora" or by
-// itself the next time the app closes. Running from the code (npm start) it
-// stays quiet. VIVO_FEED="http://..." points it at a test server instead.
-let atualizacao = { estado: "parado", versao: app.getVersion() };
-const avisaAtualizacao = (mudanca) => {
-  atualizacao = { ...atualizacao, ...mudanca };
-  if (process.env.VIVO_LOG || process.env.VIVO_FEED) console.log("[atualizacao]", JSON.stringify(atualizacao));
-  for (const j of janelas.values()) enviarEvento(j, { tipo: "atualizacao", ...atualizacao });
-};
-let procuraAtualizacao = async () => avisaAtualizacao({ estado: "desligada" });
-function iniciaAtualizacoes() {
-  if (!(app.isPackaged || process.env.VIVO_FEED) || (process.env.VIVO_JS && !process.env.VIVO_FEED)) { atualizacao.estado = "desligada"; return; }
-  const { autoUpdater } = atualizador;
-  autoUpdater.autoDownload = true; autoUpdater.autoInstallOnAppQuit = !process.env.VIVO_FEED; autoUpdater.logger = null;
-  if (process.env.VIVO_FEED) { autoUpdater.forceDevUpdateConfig = true; autoUpdater.setFeedURL({ provider: "generic", url: process.env.VIVO_FEED }); }
-  autoUpdater.on("checking-for-update", () => avisaAtualizacao({ estado: "procurando" }));
-  autoUpdater.on("update-not-available", () => avisaAtualizacao({ estado: "em_dia", nova: null }));
-  autoUpdater.on("update-available", (i) => avisaAtualizacao({ estado: "baixando", nova: i.version, notas: i.releaseNotes || "", progresso: 0 }));
-  autoUpdater.on("download-progress", (p) => avisaAtualizacao({ estado: "baixando", progresso: Math.round(p.percent) }));
-  autoUpdater.on("update-downloaded", (i) => avisaAtualizacao({ estado: "pronta", nova: i.version, progresso: 100 }));
-  autoUpdater.on("error", (e) => avisaAtualizacao({ estado: "erro", detalhe: String(e?.message || e).split(/\r?\n/)[0].slice(0, 160) }));
-  procuraAtualizacao = () => autoUpdater.checkForUpdates().catch(() => {});
-  setTimeout(procuraAtualizacao, process.env.VIVO_FEED ? 1500 : 10000);
-  setInterval(procuraAtualizacao, 6 * 3600e3);
-  ipcMain.handle("atualizacao_instalar", () => { if (atualizacao.estado === "pronta") setImmediate(() => autoUpdater.quitAndInstall(false, true)); });
-}
-ipcMain.handle("atualizacao", () => atualizacao);
-ipcMain.handle("atualizacao_procurar", () => { if (!["procurando", "baixando", "pronta"].includes(atualizacao.estado)) procuraAtualizacao(); return atualizacao; });
-
 app.whenReady().then(() => {
-  if (process.env.VIVO_ATALHOS) { criaAtalhos(); app.quit(); return; }
-  servePapelWeb(); trazDoNomeAntigo(); lerConfig(); criarJanela(); atalhoGlobal(); vigiaSessoes(); iniciaAtualizacoes();
+  lerConfig(); criarJanela(); atalhoGlobal(); vigiaSessoes();
 });
 app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("window-all-closed", () => app.quit());

@@ -64,8 +64,9 @@ const desce = () => { if (pertoDoFim()) requestAnimationFrame(() => (scroll.scro
 const forcaDesce = () => requestAnimationFrame(() => scroll.scrollTo({ top: scroll.scrollHeight, behavior: "smooth" }));
 function tiraBoas() { col.querySelector(".boas")?.remove(); }
 function bloco(cls, html) { tiraBoas(); const el = document.createElement("div"); el.className = cls; if (html != null) el.innerHTML = html; col.append(el); desce(); return el; }
-function meu(texto, anexos = [], imagens = 0, hora = horaAgora()) {
+function meu(texto, anexos = [], imagens = 0, hora = horaAgora(), quando = new Date().toISOString()) {
   const el = bloco("msg eu");
+  if (quando) el.dataset.quando = quando;
   if (hora) el.dataset.hora = hora;
   const desfaz = document.createElement("button");
   desfaz.className = "desfaz"; desfaz.title = "Desfazer as mudanças nos arquivos feitas a partir desta mensagem"; desfaz.innerHTML = svg('<path d="M9 7.5 4.5 12 9 16.5"/><path d="M5 12h9.5a5 5 0 0 1 0 10H12"/>');
@@ -218,7 +219,6 @@ vivo.aoEvento((ev) => {
     case "info": break;
     case "fim": if (!ev.ok && ev.detalhe !== "success") aviso(`Parou: ${ev.detalhe}`, true); break;
     case "erro": tiraPensando(); aviso(ev.texto, true); window.somEvento?.("erro"); break;
-    case "atualizacao": mostraAtualizacao(ev); break;
     case "parado":
       tiraPensando(); fechaSegmento(); setRodando(false); carregaSessoes();
       if (fila.length) setTimeout(proximaDaFila, 350);
@@ -405,27 +405,6 @@ function nota(texto, erro = false) {
 }
 $("enviar").onclick = () => (rodando ? vivo.parar() : envia());
 
-// ---- updates ----------------------------------------------------------------------------
-// A new version downloads by itself; once it is ready a small card waits at the
-// foot of the sidebar (and the Clawd mentions it, once). It also goes in by
-// itself the next time the app closes.
-const cartaoAtualiza = Object.assign(document.createElement("div"), { className: "atualiza", hidden: true });
-document.querySelector(".side-base").prepend(cartaoAtualiza);
-let atualizaAvisada = "";
-function mostraAtualizacao(a) {
-  window.estadoAtualizacao = a;
-  window.desenhaAtualizacaoPz?.(a);
-  cartaoAtualiza.hidden = a.estado !== "pronta";
-  if (cartaoAtualiza.hidden) return;
-  cartaoAtualiza.innerHTML = `<span class="atualiza-faisca">✻</span><span class="atualiza-txt"><b>Versão ${esc(a.nova)} pronta</b><small>Entra quando o app reiniciar</small></span><button>Reiniciar</button>`;
-  cartaoAtualiza.querySelector("button").onclick = instalaAtualizacao;
-  if (atualizaAvisada !== a.nova) { atualizaAvisada = a.nova; dispatchEvent(new CustomEvent("clawd-diz", { detail: { texto: "saiu versão nova de mim!", ms: 4500 } })); }
-}
-window.instalaAtualizacao = function instalaAtualizacao() {
-  if (rodando) return nota("Espere o Claude terminar e reinicie: a atualização entra na hora.");
-  vivo.atualizacaoInstalar();
-};
-vivo.atualizacao().then(mostraAtualizacao);
 col.addEventListener("click", (e) => { const a = e.target.closest("a[href]"); if (a) { e.preventDefault(); vivo.link(a.href); } });
 
 // The empty conversation: the mark breathing, a greeting for the time of
@@ -659,7 +638,7 @@ async function abreSessao(id, titulo) {
   sessaoAtual = id; $("titulo").textContent = titulo;
   col.innerHTML = ""; ferramentas.clear(); segmento = null; bufferTexto = ""; tiraPensando(); escondePlano(); $("medidor").hidden = true;
   for (const m of hist) {
-    if (m.papel === "eu") { meu(m.texto, [], m.imagens || 0, ""); if (m.uuid) [...col.querySelectorAll(".msg.eu")].pop().dataset.uuid = m.uuid; }
+    if (m.papel === "eu") { meu(m.texto, [], m.imagens || 0, "", m.quando || ""); if (m.uuid) [...col.querySelectorAll(".msg.eu")].pop().dataset.uuid = m.uuid; }
     else if (m.papel === "claude") { const el = bloco("msg claude", `<div class="corpo">${md(m.texto)}</div>`); decora(el); if (m.uuid) el.dataset.uuid = m.uuid; acoesResposta(el, m.texto, ""); window.camadas?.(el); }
     else ferramenta(crypto.randomUUID(), m.nome, m.entrada, "ok");
   }
@@ -831,12 +810,8 @@ const big = Renderer($("bg"), OPT_BIG);
 const t0 = performance.now(), agora = () => (performance.now() - t0) / 1000;
 let atual = -1, aplicado = -1, raw = null, mouse = null, ultimo = performance.now(), ultimaOnda = null, timerPrevia = null;
 const fit = () => { OPT_BIG.dpr = Math.min(window.desempenho?.dpr ?? 1.5, devicePixelRatio || 1); big.resize(innerWidth, innerHeight); };
-// a new performance profile: engine resolution and the web wallpaper's scale
-window.mudouDesempenho = () => {
-  fit();
-  const f = $("midia").querySelector("iframe.midia-el");
-  if (f) { f.style.setProperty("--escala", window.desempenho.web); f.src = f.src; }
-};
+// a new performance profile: engine resolution
+window.mudouDesempenho = () => fit();
 // nothing to show while the window is hidden: videos pause (rAF already stops)
 document.addEventListener("visibilitychange", () => $("midia").querySelectorAll("video").forEach((v) => (document.hidden ? v.pause() : v.play().catch(() => {}))));
 addEventListener("resize", fit); fit();
@@ -859,7 +834,7 @@ function mostra(i) {
   exibida = i >= 0 ? THEMES[i].id : ""; nomeExibido = i >= 0 ? THEMES[i].name : ""; somExibido = i >= 0 ? THEMES[i].id : null;
   document.body.classList.toggle("themed", i >= 0);
   document.body.classList.toggle("light", claro); document.body.dataset.claro = claro ? "1" : "";
-  vivo.barra(claro); window.forcaModo?.();
+  window.forcaModo?.();
   Som.tema(somExibido);
   if (typeof mostraSom === "function") mostraSom();
   marcaExibida();
@@ -890,8 +865,8 @@ async function infoArte(chave) {
   }
   if (tipo === "midia") {
     const m = (await fundosPessoais()).find((x) => x.id === id); if (!m) return null;
-    const video = VIDEO.test(m.ext), web = m.ext === "web";
-    return { tipo, url: m.url, video, web, nome: m.nome, sub: `Seu fundo · ${web ? "Wallpaper Engine" : video ? "vídeo" : m.ext === "gif" ? "GIF" : "imagem"}`, som: null, claro: false };
+    const video = VIDEO.test(m.ext);
+    return { tipo, url: m.url, video, nome: m.nome, sub: `Seu fundo · ${video ? "vídeo" : m.ext === "gif" ? "GIF" : "imagem"}`, som: null, claro: false };
   }
   return null;
 }
@@ -901,21 +876,13 @@ const VIDEO = /^(mp4|webm|mov|m4v)$/;
 let cacheFundos = null;
 const fundosPessoais = async (novo) => (!cacheFundos || novo ? (cacheFundos = await vivo.pessoalLista("fundos")) : cacheFundos);
 function mostraMidia(info) {
-  const camada = $("midia"), el = document.createElement(info.web ? "iframe" : info.video ? "video" : "img");
-  // a web wallpaper is someone else's page: it runs on its own origin
-  // (claudinho-we://<id>), never the app's, so it keeps its own storage but
-  // can't reach the app, the other wallpapers or the Claude bridge. A page a
-  // little wider than the window would show its own scrollbars: never.
-  if (info.web) { el.setAttribute("sandbox", "allow-scripts allow-same-origin"); el.setAttribute("scrolling", "no"); el.tabIndex = -1; el.setAttribute("aria-hidden", "true"); el.style.setProperty("--escala", window.desempenho?.web ?? 0.8); }
-  // web wallpapers size their canvas once, as they load: the frame must be
-  // laid out at full size before it gets its address
-  else el.src = info.url;
+  const camada = $("midia"), el = document.createElement(info.video ? "video" : "img");
+  el.src = info.url;
   if (info.video) { el.autoplay = true; el.loop = true; el.muted = !visualAtual().fundo?.somVideo; el.playsInline = true; el.play?.().catch(() => {}); }
   else el.alt = "";
   el.className = "midia-el";
   const velhos = [...camada.children];
   camada.append(el);
-  if (info.web) { void el.offsetWidth; el.src = info.url; }
   requestAnimationFrame(() => { el.classList.add("on"); setTimeout(() => velhos.forEach((v) => { v.pause?.(); v.remove(); }), 900); });
 }
 function tiraMidia() {
@@ -930,10 +897,10 @@ async function mostraArte(chave) {
   await arteOk;
   if (atual >= 0) mostra(-1);
   arteAtual = chave; exibida = chave; nomeExibido = info.nome; somExibido = info.som;
-  if (info.tipo === "midia") { Arte.parar(); mostraMidia(info); document.body.classList.add("midia"); document.body.classList.toggle("midia-movel", !!(info.video || info.web)); }
+  if (info.tipo === "midia") { Arte.parar(); mostraMidia(info); document.body.classList.add("midia"); document.body.classList.toggle("midia-movel", !!info.video); }
   else { document.body.classList.remove("midia", "midia-movel"); tiraMidia(); if (info.tipo === "magia") await Arte.magia(info.slug, { cobre: info.cobre }); else Arte.motion(info.anim); }
   document.body.classList.add("themed", "arte"); document.body.classList.toggle("light", info.claro); document.body.dataset.claro = info.claro ? "1" : "";
-  vivo.barra(info.claro); window.forcaModo?.(); Som.tema(info.som); mostraSom(); marcaExibida();
+  window.forcaModo?.(); Som.tema(info.som); mostraSom(); marcaExibida();
   return true;
 }
 const mostraChave = (chave) => (chave.includes(":") ? mostraArte(chave) : (mostra(idx(chave)), Promise.resolve(true)));
@@ -1082,7 +1049,7 @@ async function carregaMeus() {
   for (const m of midias) {
     const chave = `midia:${m.id}`, d = document.createElement("div"), video = VIDEO.test(m.ext);
     const prev = document.createElement(video ? "video" : "img"), nome = document.createElement("p"), x = document.createElement("button");
-    prev.className = "prev"; prev.src = m.ext === "web" ? m.preview || "" : m.url;
+    prev.className = "prev"; prev.src = m.url;
     if (video) { prev.muted = true; prev.loop = true; prev.preload = "metadata"; d.onmouseenter = () => prev.play().catch(() => {}); d.onmouseleave = () => prev.pause(); }
     d.className = "bc" + (exibida === chave ? " on" : ""); d.dataset.chave = chave; d.title = m.nome;
     nome.textContent = m.nome; x.className = "tira"; x.title = "Apagar"; x.innerHTML = ICONE.lixo;

@@ -127,12 +127,12 @@ async function aplicaVisual() {
   musica.atualiza();
 }
 // Performance profiles. Automatic keeps the look and saves where nobody sees
-// (30 fps when the window is not focused, lighter glass over video or web
-// wallpapers, the web wallpaper drawn at 80%); Light trades looks for speed.
+// (30 fps when the window is not focused, lighter glass over video
+// wallpapers); Light trades looks for speed.
 const PERFIS = {
-  maximo: { fps: 0, fpsFora: 0, dpr: 2, web: 1 },
-  auto: { fps: 60, fpsFora: 30, dpr: 1.5, web: 0.8 },
-  leve: { fps: 30, fpsFora: 15, dpr: 1, web: 0.6 },
+  maximo: { fps: 0, fpsFora: 0, dpr: 2 },
+  auto: { fps: 60, fpsFora: 30, dpr: 1.5 },
+  leve: { fps: 30, fpsFora: 15, dpr: 1 },
 };
 function aplicaDesempenho(modo) {
   const p = PERFIS[modo] || PERFIS.auto, antes = window.desempenho;
@@ -145,7 +145,6 @@ function forcaModo() {
   const modo = VIS.cores?.modo || "auto";
   const claro = modo === "auto" ? document.body.dataset.claro === "1" : modo === "claro";
   document.body.classList.toggle("light", claro && document.body.classList.contains("themed"));
-  vivo.barra(claro);
 }
 
 // ---- sounds for events ------------------------------------------------------------------
@@ -213,7 +212,7 @@ const FMT = { pct, px: (v) => v + "px", n: (v) => v };
 
 async function desenhaAba() {
   const corpoP = caixaP.querySelector(".pz-corpo");
-  caixaP.querySelectorAll(".pz-nav button").forEach((b) => b.classList.toggle("on", b.dataset.aba === (abaP === "we" ? "fundo" : abaP)));
+  caixaP.querySelectorAll(".pz-nav button").forEach((b) => b.classList.toggle("on", b.dataset.aba === abaP));
   let h = "";
   if (abaP === "geral") {
     h = `<h3>Geral</h3><p class="pz-desc">Como o Claudinho se comporta.</p>
@@ -227,8 +226,6 @@ async function desenhaAba() {
       ${chaveT("geral.novidades", "Novidades do Claude e da Anthropic", "Uma busca rápida na web por dia (gasta bem pouco do plano)")}
       ${chaveT("geral.reage", "Papel de parede reage ao Claude", "Ondas e ritmo mudam enquanto ele pensa, trabalha ou espera você")}
       ${chaveT("geral.notificacoes", "Notificações do Windows", "Quando ele termina ou precisa de você com a janela em segundo plano")}
-      <h3 class="pz-sub">Atualizações</h3>
-      <div class="pz-linha"><span>Claudinho <b class="pz-versao"></b><small class="pz-atualiza-txt"></small></span><button class="btn" data-atualiza hidden></button></div>
       <h3 class="pz-sub">Conta</h3>
       <div class="pz-linha"><span>Entrar com<small>O login do Claude Code usa o seu plano do Claude. A chave de API cobra por uso na sua conta da Anthropic.</small></span>
         <div class="pz-seg" data-conta><button data-v="login">Login do Claude Code</button><button data-v="chave">Chave de API</button></div></div>
@@ -236,24 +233,13 @@ async function desenhaAba() {
       <p class="pz-desc fraco pz-conta-info"></p>`;
   } else if (abaP === "fundo") {
     const fundos = await vivo.pessoalLista("fundos");
-    h = `<h3>Fundo</h3><p class="pz-desc">Use uma imagem, um GIF, um vídeo ou um papel de parede do Wallpaper Engine. Os temas animados e a biblioteca continuam no seletor de temas.</p>
-      <div class="pz-acoes"><button class="btn forte" data-acao="addFundo">Adicionar imagem, GIF ou vídeo</button><button class="btn" data-acao="wallpaperEngine">Do Wallpaper Engine</button><button class="btn" data-acao="temas">Abrir os temas</button></div>
-      <div class="pz-grade">${fundos.map((m) => `<button class="pz-mini${exibida === "midia:" + m.id ? " on" : ""}" data-fundo="${esc(m.id)}" title="${esc(m.nome)}">${m.ext === "web" ? `${m.preview ? `<img src="${esc(m.preview)}" alt="" />` : ""}<i>${esc(m.nome)}</i>` : VIDEO.test(m.ext) ? `<video src="${esc(m.url)}" muted preload="metadata"></video><i>▶</i>` : `<img src="${esc(m.url)}" alt="" />`}</button>`).join("") || '<p class="pz-vazio">Nenhum fundo seu ainda.</p>'}</div>
+    h = `<h3>Fundo</h3><p class="pz-desc">Use uma imagem, um GIF ou um vídeo. Os temas animados e a biblioteca continuam no seletor de temas.</p>
+      <div class="pz-acoes"><button class="btn forte" data-acao="addFundo">Adicionar imagem, GIF ou vídeo</button><button class="btn" data-acao="temas">Abrir os temas</button></div>
+      <div class="pz-grade">${fundos.map((m) => `<button class="pz-mini${exibida === "midia:" + m.id ? " on" : ""}" data-fundo="${esc(m.id)}" title="${esc(m.nome)}">${VIDEO.test(m.ext) ? `<video src="${esc(m.url)}" muted preload="metadata"></video><i>▶</i>` : `<img src="${esc(m.url)}" alt="" />`}</button>`).join("") || '<p class="pz-vazio">Nenhum fundo seu ainda.</p>'}</div>
       ${segmentos("fundo.ajuste", "Ajuste", [["cover", "Preencher"], ["contain", "Encaixar"]])}
       ${deslizante("fundo.escurecer", "Escurecer", 0, 0.8, 0.05, "pct")}
       ${deslizante("fundo.desfoque", "Desfocar", 0, 24, 1, "px")}
       ${chaveT("fundo.somVideo", "Som do vídeo", "Toca o áudio quando o fundo é um vídeo")}`;
-  } else if (abaP === "we") {
-    // Wallpaper Engine: video and web wallpapers come in; scenes only run inside it
-    corpoP.innerHTML = '<p class="pz-vazio">Procurando na sua biblioteca do Steam…</p>';
-    const [we, meus] = await Promise.all([vivo.weLista(), vivo.pessoalLista("fundos")]), ja = new Set(meus.map((m) => m.nome));
-    if (abaP !== "we") return;
-    const cenas = we.cenas ? `<p class="pz-desc fraco">${we.cenas} papéis de parede de cena ficaram de fora: eles são desenhados pelo motor do próprio Wallpaper Engine e só rodam dentro dele.</p>` : "";
-    h = `<div class="pz-volta"><button class="btn" data-acao="voltaFundo">${svg('<path d="M14.7 6.3 9 12l5.7 5.7 1.4-1.4-4.3-4.3 4.3-4.3z"/>')} Fundo</button></div>
-      <h3>Do Wallpaper Engine</h3><p class="pz-desc">Os papéis de parede de vídeo e de página da sua biblioteca. Ao escolher, ele é copiado para o Claudinho e continua funcionando mesmo se você cancelar a inscrição.</p>
-      ${!we.achou ? '<p class="pz-vazio">Não achei o Wallpaper Engine neste computador. Ele precisa estar instalado pelo Steam.</p>'
-        : `<input class="pz-busca" type="search" placeholder="Buscar entre ${we.itens.length}" />
-      <div class="pz-grade we-grade">${we.itens.map((i) => `<button class="pz-mini we" data-we="${esc(i.pasta)}" data-nome="${esc(i.nome.toLowerCase())}" title="${esc(i.nome)}">${i.preview ? `<img src="${esc(i.preview)}" alt="" loading="lazy" decoding="async" />` : ""}<span>${esc(i.nome)}</span><em>${i.tipo === "web" ? "Página" : "Vídeo"}${ja.has(i.nome.slice(0, 60)) ? " · já adicionado" : ""}</em></button>`).join("") || '<p class="pz-vazio">Nenhum papel de parede de vídeo ou de página na biblioteca.</p>'}</div>${cenas}`}`;
   } else if (abaP === "cores") {
     h = `<h3>Cores</h3><p class="pz-desc">Destaque, texto e o vidro dos painéis. As mudanças aparecem na hora.</p>
       <div class="pz-paletas">${PALETAS.map(([n, p]) => `<button data-paleta="${n}" title="${n}"><i style="background:${p.vidro}"><b style="background:${p.acento}"></b></i><span>${n}</span></button>`).join("")}</div>
@@ -299,30 +285,7 @@ async function desenhaAba() {
   }
   corpoP.innerHTML = h;
   ligaControles(corpoP);
-  if (abaP === "geral") { ligaConta(corpoP); ligaAtualizacao(corpoP); }
-}
-// Updates: where it stands, and a button to look now or restart into the new one.
-const TXT_ATUALIZA = {
-  desligada: "Rodando pelo código: as atualizações automáticas ficam com o app instalado",
-  parado: "Procura sozinho ao abrir e a cada 6 horas",
-  procurando: "Procurando versão nova…",
-  em_dia: "Você está na versão mais nova",
-  erro: "Não deu pra procurar agora. Sem internet?",
-};
-window.desenhaAtualizacaoPz = (a) => {
-  const r = document.querySelector(".pz-corpo [data-atualiza]"); if (!r || !a) return;
-  const linha = r.closest(".pz-linha");
-  linha.querySelector(".pz-versao").textContent = a.versao || "";
-  linha.querySelector(".pz-atualiza-txt").textContent = a.estado === "baixando" ? `Baixando a ${a.nova}… ${a.progresso || 0}%` : a.estado === "pronta" ? `A ${a.nova} está pronta e entra quando o app reiniciar` : TXT_ATUALIZA[a.estado] || "";
-  r.hidden = a.estado === "desligada";
-  r.disabled = a.estado === "procurando" || a.estado === "baixando";
-  r.classList.toggle("forte", a.estado === "pronta");
-  r.textContent = a.estado === "pronta" ? "Reiniciar e atualizar" : "Procurar agora";
-};
-async function ligaAtualizacao(r) {
-  const b = r.querySelector("[data-atualiza]");
-  b.onclick = async () => (window.estadoAtualizacao?.estado === "pronta" ? window.instalaAtualizacao() : window.desenhaAtualizacaoPz((window.estadoAtualizacao = await vivo.atualizacaoProcurar())));
-  window.desenhaAtualizacaoPz(window.estadoAtualizacao || (await vivo.atualizacao()));
+  if (abaP === "geral") ligaConta(corpoP);
 }
 // Sign-in: Claude Code's own login, or an API key kept encrypted by the OS
 // (it never comes back to the window, only whether there is one).
@@ -375,25 +338,11 @@ function ligaControles(r) {
   r.querySelectorAll("[data-faixa]").forEach((b) => (b.onclick = async () => { poe("musica.ligada", true); salva(); await musica.atualiza(); musica.tocaFaixa(+b.dataset.faixa); desenhaAba(); }));
   r.querySelectorAll("[data-apaga-musica]").forEach((b) => (b.onclick = async () => { if (musica.audio.dataset.id === b.dataset.apagaMusica) { musica.audio.pause(); musica.audio.removeAttribute("src"); musica.audio.dataset.id = ""; } await vivo.pessoalApagar("musica", b.dataset.apagaMusica); await musica.atualiza(); desenhaAba(); }));
   r.querySelectorAll("[data-acao]").forEach((b) => (b.onclick = () => ACOES[b.dataset.acao]()));
-  const busca = r.querySelector(".pz-busca");
-  if (busca) busca.oninput = () => { const q = busca.value.trim().toLowerCase(); r.querySelectorAll("[data-we]").forEach((b) => (b.hidden = !!q && !b.dataset.nome.includes(q))); };
-  r.querySelectorAll("[data-we]").forEach((b) => (b.onclick = async () => {
-    if (r.querySelector(".we.copiando")) return;
-    b.classList.add("copiando"); b.querySelector("em").textContent = "Copiando…";
-    const res = await vivo.weImportar(b.dataset.we);
-    b.classList.remove("copiando");
-    if (res.erro) { nota(res.erro, true); b.querySelector("em").textContent = "Não deu"; return; }
-    await fundosPessoais(true); await aplicaChave("midia:" + res.item.id);
-    nota(`“${res.item.nome}” virou o fundo`);
-    abaP = "fundo"; desenhaAba();
-  }));
 }
 const importa = async (tipo) => { const r = await vivo.pessoalImportar(tipo); if (r.erro) nota(r.erro, true); return r.itens || []; };
 const ACOES = {
   addFundo: async () => { await adicionaFundos(); desenhaAba(); },
   temas: () => { fechaPersonal(); abrePicker(); },
-  wallpaperEngine: () => { abaP = "we"; desenhaAba(); },
-  voltaFundo: () => { abaP = "fundo"; desenhaAba(); },
   resetCores: () => { delete VIS.cores; aplicaVisual(); salva(); desenhaAba(); },
   addFonte: async () => { const it = await importa("fontes"); if (it.length) { poe("fontes.ui", "arquivo:" + it[0].id); aplicaVisual(); salva(); } desenhaAba(); },
   addSom: async () => { await importa("sons"); desenhaAba(); },

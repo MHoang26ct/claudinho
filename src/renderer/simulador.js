@@ -66,7 +66,6 @@ if (!window.vivo) {
     abrirSessao: async () => [{ papel: "eu", texto: "oi, me ajuda com o carrinho?" }, { papel: "claude", texto: "Claro! Qual é o problema?" }],
     pasta: async () => null,
     config: async () => ({}),
-    barra: async () => {},
     link: async () => {},
     comandos: async () => { await espera(500); return [
       { nome: "compact", descricao: "Resume a conversa para liberar contexto", dica: "[instruções]" },

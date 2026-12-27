@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 dist/
-*.lnk
 .claude/
+.DS_Store
