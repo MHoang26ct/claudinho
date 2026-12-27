@@ -280,6 +280,7 @@ async function envia(textoForcado) {
   }
 }
 entrada.addEventListener("keydown", (e) => {
+  if (e.isComposing) return;   // Enter is still the input method's (Vietnamese, Japanese…)
   if (comandosEl.classList.contains("on")) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); cmdSel = (cmdSel + (e.key === "ArrowDown" ? 1 : -1) + cmdVis.length) % cmdVis.length; mostraComandos(); return; }
     if (e.key === "Tab") { e.preventDefault(); escolheComando(cmdVis[cmdSel], false); return; }
@@ -542,7 +543,7 @@ function novoGrupo(id) {
     grupos[nome] ||= []; fechados.delete(nome);
     if (id) moveParaGrupo(id, nome); else { guarda("grupos", grupos); desenhaLista(); }
   };
-  inp.onkeydown = (e) => { if (e.key === "Enter") cria(true); if (e.key === "Escape") cria(false); };
+  inp.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) cria(true); if (e.key === "Escape") cria(false); };
   inp.onblur = () => cria(true);
 }
 // The list comes from Claude Code's own session files: this folder only, or
@@ -626,7 +627,7 @@ function renomeia(s) {
     if (ok && novo && novo !== s.titulo) { await vivo.renomear(s.id, novo, s.cwd); if (s.id === sessaoAtual) $("titulo").textContent = novo; }
     carregaSessoes();
   };
-  inp.onkeydown = (e) => { if (e.key === "Enter") salva(true); if (e.key === "Escape") salva(false); };
+  inp.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) salva(true); if (e.key === "Escape") salva(false); };
   inp.onblur = () => salva(true);
   inp.onclick = (e) => e.stopPropagation();
 }
@@ -656,7 +657,7 @@ async function novaConversa() {
 }
 $("nova").onclick = novaConversa;
 $("pasta").onclick = async () => { if (rodando) { nota("Wait for Claude to finish before changing folders."); return; } const p = await vivo.pasta(); if (p) { mostraPasta(p); novaConversa(); carregaSessoes(); todosComandos = buscandoComandos = null; } };
-const mostraPasta = (p) => { $("pastaNome").textContent = p.split(/[\\/]/).pop() || p; $("pasta").title = p; const b = col.querySelector(".boas b"); if (b) b.textContent = $("pastaNome").textContent; };
+const mostraPasta = (p) => { $("pastaNome").textContent = p.split(/[\\/]/).pop() || p; $("pasta").title = p; const b = col.querySelector(".boas-pasta span"); if (b) b.textContent = $("pastaNome").textContent; };
 $("modelo").onchange = () => vivo.config({ model: $("modelo").value });
 $("modo").onchange = () => vivo.config({ modo: $("modo").value });
 $("esforco").onchange = () => vivo.config({ esforco: $("esforco").value });
