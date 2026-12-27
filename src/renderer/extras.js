@@ -31,7 +31,7 @@ function diffDe(nome, e) {
     if (++n > 400) return "";
     return `<div class="l ${s === "+" ? "mais" : s === "-" ? "menos" : ""}"><i>${s === " " ? "" : s === "-" ? "−" : "+"}</i><code>${esc(l) || " "}</code></div>`;
   }).join("")).join('<div class="l corte"><i>⋯</i></div>');
-  return { html: `<div class="diff">${html}${n > 400 ? '<div class="l corte"><i>⋯</i><code>(diff longo, cortado)</code></div>' : ""}</div>`, contagem: `<em class="contagem"><b>+${mais}</b><s>−${menos}</s></em>` };
+  return { html: `<div class="diff">${html}${n > 400 ? '<div class="l corte"><i>⋯</i><code>(long diff, cut here)</code></div>' : ""}</div>`, contagem: `<em class="contagem"><b>+${mais}</b><s>−${menos}</s></em>` };
 }
 
 // ---- Claude's reasoning --------------------------------------------------------------
@@ -40,7 +40,7 @@ let racEl = null, racTexto = "", racT0 = 0, racAgendado = false;
 function abreRaciocinio() {
   fechaRaciocinio(); fechaSegmento(); tiraPensando();
   racEl = bloco("raciocinio"); racTexto = ""; racT0 = performance.now();
-  racEl.innerHTML = `<button class="rac-topo">${mosaicoMini()}<b>Raciocinando…</b></button><div class="rac-texto"></div>`;
+  racEl.innerHTML = `<button class="rac-topo">${mosaicoMini()}<b>Reasoning…</b></button><div class="rac-texto"></div>`;
   racEl.classList.add("aberto", "vivo");
   racEl.querySelector(".rac-topo").onclick = (e) => e.currentTarget.parentElement.classList.toggle("aberto");
 }
@@ -55,7 +55,7 @@ function fechaRaciocinio() {
   if (!racEl) return;
   const s = Math.max(1, Math.round((performance.now() - racT0) / 1000));
   racEl.querySelector(".rac-texto").textContent = racTexto;
-  racEl.querySelector(".rac-topo").innerHTML = `${svg('<path d="m9 6 6 6-6 6"/>')}<b>Raciocínio</b><small>${s}s</small>`;
+  racEl.querySelector(".rac-topo").innerHTML = `${svg('<path d="m9 6 6 6-6 6"/>')}<b>Reasoning</b><small>${s}s</small>`;
   racEl.classList.remove("aberto", "vivo"); racEl = null;
 }
 // The 3×3 mark as a tiny live indicator.
@@ -67,11 +67,11 @@ function pergunta(ev) {
   fechaRaciocinio(); fechaSegmento(); tiraPensando();
   const el = bloco("pergunta"), escolhas = ev.perguntas.map(() => new Set());
   el.dataset.id = ev.id;
-  el.innerHTML = `<div class="t">${svg('<circle cx="12" cy="12" r="8.5"/><path d="M9.8 9.5a2.3 2.3 0 1 1 3.2 2.1c-.7.3-1 .8-1 1.5v.4M12 16.5h.01"/>')}<span>O Claude quer saber</span></div>` +
+  el.innerHTML = `<div class="t">${svg('<circle cx="12" cy="12" r="8.5"/><path d="M9.8 9.5a2.3 2.3 0 1 1 3.2 2.1c-.7.3-1 .8-1 1.5v.4M12 16.5h.01"/>')}<span>Claude wants to know</span></div>` +
     ev.perguntas.map((q, k) => `<div class="q" data-k="${k}">${q.header ? `<span class="rotulo">${esc(q.header)}</span>` : ""}<p>${esc(q.question)}</p>
       <div class="ops">${(q.options || []).map((o, n) => `<button class="op" data-n="${n}"><b>${esc(o.label)}</b>${o.description ? `<small>${esc(o.description)}</small>` : ""}</button>`).join("")}</div>
-      <input class="outra" placeholder="Ou escreva outra resposta…" /></div>`).join("") +
-    `<div class="b"><button class="btn forte" data-a="ok">Responder</button><button class="btn" data-a="pular">Pular</button></div>`;
+      <input class="outra" placeholder="Or write another answer…" /></div>`).join("") +
+    `<div class="b"><button class="btn forte" data-a="ok">Answer</button><button class="btn" data-a="pular">Skip</button></div>`;
   el.querySelectorAll(".q").forEach((qEl) => {
     const k = +qEl.dataset.k, multi = !!ev.perguntas[k].multiSelect;
     qEl.querySelectorAll(".op").forEach((b) => (b.onclick = () => {
@@ -89,29 +89,29 @@ function pergunta(ev) {
       const marcadas = [...escolhas[k]].map((n) => q.options[n].label);
       respostas[q.question] = outra || marcadas.join(", ");
     });
-    if (Object.values(respostas).some((v) => !v)) { nota("Responda todas as perguntas (ou clique em Pular)."); return; }
+    if (Object.values(respostas).some((v) => !v)) { nota("Answer every question (or click Skip)."); return; }
     vivo.responder(ev.id, respostas); fecha(Object.values(respostas).join(" · "));
   };
-  el.querySelector('[data-a="pular"]').onclick = () => { vivo.responder(ev.id, null); fecha("Pulou a pergunta"); };
+  el.querySelector('[data-a="pular"]').onclick = () => { vivo.responder(ev.id, null); fecha("Skipped the question"); };
   forcaDesce();
 }
 
 // ---- plan limits ----------------------------------------------------------------------------
 // The subscription's usage windows: shown with the context meter, a warning
 // near the end, and when the limit is hit, an offer to carry on by itself.
-const JANELA = { five_hour: "janela de 5 horas", seven_day: "semana", seven_day_opus: "semana (Opus)", seven_day_sonnet: "semana (Sonnet)" };
+const JANELA = { five_hour: "5-hour session limit", seven_day: "weekly limit", seven_day_opus: "weekly Opus limit", seven_day_sonnet: "weekly Sonnet limit" };
 let limite = null, timerContinua = null;
-const quando = (s) => { const d = new Date(s < 1e12 ? s * 1000 : s); return d.toLocaleString("pt-BR", { weekday: d.toDateString() === new Date().toDateString() ? undefined : "short", hour: "2-digit", minute: "2-digit" }); };
+const quando = (s) => { const d = new Date(s < 1e12 ? s * 1000 : s); return d.toLocaleString("en-US", { weekday: d.toDateString() === new Date().toDateString() ? undefined : "short", hour: "numeric", minute: "2-digit" }); };
 function mostraLimite(info) {
   limite = info;
   const uso = info.utilization == null ? null : Math.round(info.utilization > 1 ? info.utilization : info.utilization * 100);
   const m = $("medidor");
-  m.dataset.plano = uso == null ? "" : `\nPlano: ${uso}% da ${JANELA[info.rateLimitType] || "janela atual"}${info.resetsAt ? `, renova ${quando(info.resetsAt)}` : ""}.`;
-  m.title = (m.title || "").split("\nPlano:")[0] + m.dataset.plano;
-  if (info.status === "allowed_warning") nota(`Você já usou ${uso ?? "boa parte"}% da ${JANELA[info.rateLimitType] || "janela"} do seu plano.`);
+  m.dataset.plano = uso == null ? "" : `\nYour plan: ${uso}% of the ${JANELA[info.rateLimitType] || "current limit"}${info.resetsAt ? `, resets ${quando(info.resetsAt)}` : ""}.`;
+  m.title = (m.title || "").split("\nYour plan:")[0] + m.dataset.plano;
+  if (info.status === "allowed_warning") nota(`You've used ${uso == null ? "most" : uso + "%"} of your plan's ${JANELA[info.rateLimitType] || "current limit"}.`);
   if (info.status === "rejected") {
     const el = bloco("limite");
-    el.innerHTML = `<b>Você chegou no limite do plano.</b><span>${info.resetsAt ? `Libera ${quando(info.resetsAt)}.` : "Libera em breve."}</span>${info.resetsAt ? '<button class="btn forte">Continuar sozinho quando liberar</button>' : ""}`;
+    el.innerHTML = `<b>You've reached your plan's limit.</b><span>${info.resetsAt ? `Resets ${quando(info.resetsAt)}.` : "Resets soon."}</span>${info.resetsAt ? '<button class="btn forte">Continue automatically when it resets</button>' : ""}`;
     el.querySelector("button")?.addEventListener("click", (e) => {
       const ms = (info.resetsAt < 1e12 ? info.resetsAt * 1000 : info.resetsAt) - Date.now() + 60000;
       const conversa = sessaoAtual, titulo = $("titulo").textContent;
@@ -119,9 +119,9 @@ function mostraLimite(info) {
       timerContinua = setTimeout(async () => {
         if (!conversa) return;
         if (sessaoAtual !== conversa) { if (rodando) return; await abreSessao(conversa, titulo); }
-        envia("Pode continuar de onde parou.");
+        envia("Continue from where you left off.");
       }, Math.max(5000, ms));
-      e.currentTarget.textContent = `Combinado: continua ${quando(info.resetsAt)}`; e.currentTarget.disabled = true;
+      e.currentTarget.textContent = `OK, continuing ${quando(info.resetsAt)}`; e.currentTarget.disabled = true;
     });
     forcaDesce();
   }
@@ -129,24 +129,24 @@ function mostraLimite(info) {
 
 // ---- undo file changes from a message on --------------------------------------------
 async function desfazDaqui(el) {
-  if (rodando) { nota("Espere o Claude terminar para desfazer."); return; }
+  if (rodando) { nota("Wait for Claude to finish before undoing."); return; }
   const uuid = el.dataset.uuid;
-  if (!uuid) { nota("Essa mensagem não tem ponto de restauração."); return; }
+  if (!uuid) { nota("This message has no restore point."); return; }
   el.nextElementSibling?.classList.contains("desfaz-card") && el.nextElementSibling.remove();
   const previa = await vivo.desfazer(uuid, true);
   const n = previa?.filesChanged?.length || 0;
-  if (!previa?.canRewind || !n) { nota(previa?.error ? `Não deu: ${previa.error}` : "Nenhum arquivo mudou depois desta mensagem."); return; }
+  if (!previa?.canRewind || !n) { nota(previa?.error ? `Couldn't undo: ${previa.error}` : "No files changed after this message."); return; }
   const card = document.createElement("div");
   card.className = "desfaz-card";
-  card.innerHTML = `<span>Voltar <b>${n} arquivo${n > 1 ? "s" : ""}</b> <em class="contagem"><b>+${previa.insertions || 0}</b><s>−${previa.deletions || 0}</s></em> para como estava${n > 1 ? "m" : ""} antes desta mensagem?</span><small>${previa.filesChanged.map((f) => esc(f.split(/[\\/]/).pop())).join(", ")}</small><div class="b"><button class="btn forte">Desfazer</button><button class="btn">Cancelar</button></div>`;
+  card.innerHTML = `<span>Restore <b>${n} file${n > 1 ? "s" : ""}</b> <em class="contagem"><b>+${previa.insertions || 0}</b><s>−${previa.deletions || 0}</s></em> to how ${n > 1 ? "they were" : "it was"} before this message?</span><small>${previa.filesChanged.map((f) => esc(f.split(/[\\/]/).pop())).join(", ")}</small><div class="b"><button class="btn forte">Undo</button><button class="btn">Cancel</button></div>`;
   el.after(card);
   const [sim, nao] = card.querySelectorAll("button");
   nao.onclick = () => card.remove();
   sim.onclick = async () => {
     const r = await vivo.desfazer(uuid, false);
     card.remove();
-    if (!r?.canRewind) { nota(`Não deu: ${r?.error || "erro desconhecido"}`, true); return; }
-    aviso(`Arquivos restaurados: ${(r.filesChanged || previa.filesChanged).map((f) => f.split(/[\\/]/).pop()).join(", ")}. O Claude não sabe disso; conte a ele se for continuar.`);
+    if (!r?.canRewind) { nota(`Couldn't undo: ${r?.error || "unknown error"}`, true); return; }
+    aviso(`Restored files: ${(r.filesChanged || previa.filesChanged).map((f) => f.split(/[\\/]/).pop()).join(", ")}. Claude doesn't know about this, so tell it if you carry on.`);
   };
 }
 
@@ -157,15 +157,15 @@ entrada.addEventListener("paste", (e) => {
   const t = e.clipboardData?.getData("text") || "", linhas = t.split("\n").length;
   if (t.length < 1500 && linhas < 25) return;
   e.preventDefault();
-  anexos.push({ tipo: "texto", nome: `Texto colado · ${linhas} linha${linhas > 1 ? "s" : ""}`, conteudo: t });
+  anexos.push({ tipo: "texto", nome: `Pasted text · ${linhas} line${linhas > 1 ? "s" : ""}`, conteudo: t });
   desenhaAnexos();
 });
 function editaColado(a) {
-  creditosCaixa.innerHTML = `<div class="cred-topo"><span class="marca"><b>${esc(a.nome)}</b></span><button class="icone" id="fechaCreditos" title="Fechar (Esc)">${ICONE.erro}</button></div>
-    <textarea class="colado-texto" spellcheck="false"></textarea><div class="b colado-b"><button class="btn forte" data-a="salva">Salvar</button><button class="btn" data-a="tira">Remover</button></div>`;
+  creditosCaixa.innerHTML = `<div class="cred-topo"><span class="marca"><b>${esc(a.nome)}</b></span><button class="icone" id="fechaCreditos" title="Close (Esc)">${ICONE.erro}</button></div>
+    <textarea class="colado-texto" spellcheck="false"></textarea><div class="b colado-b"><button class="btn forte" data-a="salva">Save</button><button class="btn" data-a="tira">Remove</button></div>`;
   const ta = creditosCaixa.querySelector("textarea"); ta.value = a.conteudo;
   creditosCaixa.querySelector("#fechaCreditos").onclick = fechaCreditos;
-  creditosCaixa.querySelector('[data-a="salva"]').onclick = () => { a.conteudo = ta.value; const n = ta.value.split("\n").length; a.nome = `Texto colado · ${n} linha${n > 1 ? "s" : ""}`; fechaCreditos(); desenhaAnexos(); };
+  creditosCaixa.querySelector('[data-a="salva"]').onclick = () => { a.conteudo = ta.value; const n = ta.value.split("\n").length; a.nome = `Pasted text · ${n} line${n > 1 ? "s" : ""}`; fechaCreditos(); desenhaAnexos(); };
   creditosCaixa.querySelector('[data-a="tira"]').onclick = () => { anexos.splice(anexos.indexOf(a), 1); fechaCreditos(); desenhaAnexos(); };
   creditos.classList.add("on"); ta.focus();
 }
@@ -208,12 +208,12 @@ vivo.aoEvento((ev) => {
     case "ferramenta": fechaRaciocinio(); mudaEstado("ferramenta", { nome: ev.nome }); ondaClaude(true); break;
     case "ferramenta_fim": mudaEstado("pensando"); break;
     case "permissao": fechaRaciocinio(); mudaEstado("esperando"); break;
-    case "pergunta": pergunta(ev); mudaEstado("esperando"); window.somEvento?.("permissao"); avisaSistema("O Claude tem uma pergunta", ev.perguntas?.[0]?.question || ""); break;
+    case "pergunta": pergunta(ev); mudaEstado("esperando"); window.somEvento?.("permissao"); avisaSistema("Claude has a question", ev.perguntas?.[0]?.question || ""); break;
     case "limite": mostraLimite(ev.info); break;
     case "titulo": if (ev.id === sessaoAtual) $("titulo").textContent = ev.titulo; carregaSessoes(); break;
     case "erro": mudaEstado("erro"); setTimeout(() => estadoClaude === "erro" && mudaEstado("parado"), 1600); break;
     case "parado": fechaRaciocinio(); if (estadoClaude !== "erro") mudaEstado("parado", { terminou: true }); break;
   }
 });
-// A click on Permitir / Negar puts Claude back to work.
+// A click on Allow / Deny puts Claude back to work.
 col.addEventListener("click", (e) => { if (e.target.closest(".perm .btn, .pergunta .btn")) mudaEstado("pensando"); });
