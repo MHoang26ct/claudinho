@@ -11,6 +11,7 @@ App Electron, JavaScript thuần, không build step: một giao diện khác cho
 - Báo "xong" thì kèm lệnh đã chạy và kết quả thật. Chưa kiểm tra được phần nào thì nói rõ.
 - Sửa bug: thêm bước tái hiện lỗi vào `smoke.mjs` trước, sửa nguyên nhân gốc, rồi thêm một dòng vào `LESSONS.md`.
 - Giữ thay đổi nhỏ, một mục đích. Không sửa lan sang code không liên quan.
+- CI hỏng chỉ vì GitHub không cấp được máy macOS (job không chạy bước nào, báo "not acquired by Runner"): merge luôn, không hỏi lại, miễn là `check.sh full` đã qua trên máy với đúng commit đó. CI hỏng vì lý do khác thì sửa trước.
 - Chỉ review khi nhánh đã xong và `check.sh full` đã qua. Chọn mức theo `REVIEW.md`, tối đa 2 vòng.
 
 ## Quy ước riêng
