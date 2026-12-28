@@ -9,7 +9,21 @@ const log = (o) => fs.appendFileSync(process.env.VERIFY_LOG, JSON.stringify({ pi
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 if (args.includes("--version")) { console.log("2.1.999 (Claude Code)"); process.exit(0); }
 const session = arg("--resume") || arg("--session-id") || crypto.randomUUID();
-log({ kind: "start", resume: arg("--resume"), mode: arg("--permission-mode"), model: arg("--model"), cwd: process.cwd(), key: process.env.ANTHROPIC_API_KEY || null });
+log({ kind: "start", resume: arg("--resume"), mode: arg("--permission-mode"), model: arg("--model"), effort: arg("--effort"), settings: arg("--settings"), wait: process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS ?? null, cwd: process.cwd(), key: process.env.ANTHROPIC_API_KEY || null });
+
+// Tên model bịa ra để biết app lấy từ đây chứ không ghi sẵn. "overflow" là model cũ, Claude Code xếp vào "More models".
+// Có file <VERIFY_LOG>.novo thì coi như Claude Code vừa cập nhật và có thêm model.
+const LEVELS = ["low", "medium", "high", "xhigh", "max"];
+const model = (value, resolvedModel, displayName, description, levels = LEVELS, more = {}) => ({ value, resolvedModel, displayName, description, ...(levels.length ? { supportsEffort: true, supportedEffortLevels: levels } : {}), ...more });
+const models = [
+  model("default", "claude-opus-9-1", "Default (recommended)", "Opus 9.1 · For complex work"),
+  model("opus", "claude-opus-9-1", "Opus 9.1", "For complex work"),
+  model("haiku", "claude-haiku-9", "Haiku 9", "Fastest for quick answers"),
+  ...(fs.existsSync(process.env.VERIFY_LOG + ".novo") ? [model("sonnet", "claude-sonnet-9-9", "Sonnet 9.9", "Just released")] : []),
+  model("claude-opus-8", "claude-opus-8", "Opus 8", "For complex work", ["low", "medium", "high", "max"], { overflow: true }),
+  model("claude-haiku-7", "claude-haiku-7", "Haiku 7", "Fastest for quick answers", [], { overflow: true }),
+];
+let background = false;
 
 const waiting = new Map();
 const ask = (tool_name, input) => new Promise((resolve) => {
@@ -39,12 +53,16 @@ async function turn(text) {
     say("thanks");
   } else if (text.startsWith("verify:html")) say('**bold** <img src=x onerror="window.HACKED=1"> done');
   else if (text.startsWith("verify:hang")) return;
+  else if (text.startsWith("verify:background")) { // trả lời xong nhưng workflow còn chạy nền: không bao giờ báo "idle"
+    background = true; out({ type: "system", subtype: "session_state_changed", state: "running", ...base() }); say("working in the background");
+  }
   else say(`echo ${text}`);
   out({ type: "result", subtype: "success", is_error: false, duration_ms: 5, duration_api_ms: 5, num_turns: 1, result: "ok", total_cost_usd: 0, usage: { input_tokens: 10, output_tokens: 5 }, modelUsage: {}, permission_denials: [], ...base() });
 }
 
 const answers = {
-  initialize: { commands: [{ name: "compact", description: "Compact the conversation", argumentHint: "" }], agents: [], output_style: "default", available_output_styles: ["default"], models: [], account: {}, pid: process.pid },
+  initialize: { commands: [{ name: "compact", description: "Compact the conversation", argumentHint: "" }], agents: [], output_style: "default", available_output_styles: ["default"], models, account: {}, pid: process.pid },
+  get_settings: { applied: { model: "claude-opus-9-1", effort: "medium", ultracode: false, ultracodeAvailable: true } },
   mcp_status: { mcpServers: [{ name: "claudinho", status: "connected" }] },
   get_context_usage: { totalTokens: 21000, maxTokens: 200000, percentage: 10.5, model: "claude-gia", categories: [{ name: "Messages", tokens: 21000, color: "blue" }], memoryFiles: [] },
   get_usage: { subscription_type: "pro", rate_limits_available: true, rate_limits: { five_hour: { utilization: 42, resets_at: new Date(Date.now() + 5400e3).toISOString() }, seven_day: { utilization: 17, resets_at: new Date(Date.now() + 3 * 864e5).toISOString() } }, session: { total_cost_usd: 0, total_lines_added: 0, total_lines_removed: 0, total_api_duration_ms: 0 } },
@@ -55,7 +73,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   if (m.type === "control_request") {
     if (!["initialize", "mcp_message"].includes(m.request.subtype)) log({ kind: "control", subtype: m.request.subtype });
     out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: answers[m.request.subtype] || {} } });
-    if (m.request.subtype === "interrupt") process.exit(0);
+    if (m.request.subtype === "interrupt" && !background) process.exit(0); // như bản thật: ngắt lượt không dừng việc chạy nền
   } else if (m.type === "control_response") {
     waiting.get(m.response.request_id)?.(m.response.response); waiting.delete(m.response.request_id);
   } else if (m.type === "user") {

@@ -152,6 +152,7 @@ function resumo(nome, e = {}) {
   if (nome === "Glob" || nome === "Grep") return e.pattern;
   if (nome === "WebFetch") return e.url;
   if (nome === "WebSearch") return e.query;
+  if (nome === "Workflow") return e.name || e.script?.match(/\bname:\s*["'`]([^"'`]+)/)?.[1] || "";
   if (nome === "mcp__claudinho__buscar_fundo") return [e.busca, e.categoria].filter(Boolean).join(" · ");
   if (/fundo$/.test(nome)) return PECAS.get(e.peca)?.nome || e.peca;
   if (nome.startsWith("mcp__claudinho__")) return nomeTema(e.tema);
@@ -161,7 +162,7 @@ const ROTULO = { Bash: "Command", Read: "Read", Write: "Created", Edit: "Edited"
   mcp__claudinho__buscar_fundo: "Searched backgrounds", mcp__claudinho__sugerir_fundo: "Suggested background", mcp__claudinho__aplicar_fundo: "Applied background" };
 const rotulo = (n) => ROTULO[n] || n.replace(/^mcp__([^_]+)__/, "$1 · ");
 // What a permission card asks for: it completes "Claude wants to …".
-const PEDIDO = { Bash: "run a command", Read: "read a file", Write: "create a file", Edit: "edit a file", MultiEdit: "edit a file", NotebookEdit: "edit a notebook", Glob: "search for files", Grep: "search in files", WebFetch: "open a page", WebSearch: "search the web", Task: "start a subagent" };
+const PEDIDO = { Bash: "run a command", Read: "read a file", Write: "create a file", Edit: "edit a file", MultiEdit: "edit a file", NotebookEdit: "edit a notebook", Glob: "search for files", Grep: "search in files", WebFetch: "open a page", WebSearch: "search the web", Task: "start a subagent", Workflow: "run a workflow with several agents" };
 const pedido = (n) => PEDIDO[n] || `use ${rotulo(n)}`;
 
 function ferramenta(id, nome, e, fim = null) {
@@ -212,7 +213,7 @@ vivo.aoEvento((ev) => {
     case "permissao": permissao(ev); window.somEvento?.("permissao"); avisaSistema("Claude needs your approval", `It wants to ${pedido(ev.ferramenta)}.`); break;
     case "permissao_fim": document.querySelector(`.perm[data-id="${ev.id}"], .pergunta[data-id="${ev.id}"]`)?.remove(); break;
     case "apagada": if (sessaoAtual === ev.id) { novaConversa(); nota("This conversation was deleted in another window."); } break;
-    case "config": $("modo").value = ev.modo || "default"; $("modelo").value = ev.model || ""; $("esforco").value = ev.esforco || ""; atualizaEscolhas(); break;
+    case "config": $("modo").value = ev.modo || "default"; poeModelo(ev.model || ""); $("esforco").value = ev.esforco || ""; ultracode = !!ev.ultracode; atualizaEscolhas(); break;
     case "visual": if (typeof VIS !== "undefined") { VIS = ev.visual || {}; aplicaVisual(); } break;
     case "cartao_tema": { fechaSegmento(); tiraPensando(); const i = idx(ev.tema); if (i >= 0) cartao(bloco("msg claude"), i); break; }
     case "aplicar_tema": { const i = idx(ev.tema); if (i >= 0) aplica(i); break; }
@@ -674,13 +675,7 @@ const ESCOLHAS = {
     plan: "Only reads and plans. Changes nothing until you approve the plan.",
     auto: "Approves what is safe on its own and asks about the rest.",
   } },
-  modelo: { titulo: "Model", itens: {
-    "": "Your Claude Code's default model.",
-    "claude-opus-5-5": "The most capable, for big, hard tasks.",
-    "claude-sonnet-5-5": "Fast and balanced, good for everyday work.",
-    "claude-haiku-5-5": "The fastest and lightest, uses less of your limit.",
-    "claude-fable-5-1": "Fable 5.1.",
-  } },
+  modelo: { titulo: "Model" },
 };
 const ESFORCO = [
   ["", "Default", "The model decides how much to think."],
@@ -700,7 +695,7 @@ function abreEscolha(pop) {
   pop.classList.add("on"); pop.previousElementSibling.setAttribute("aria-expanded", "true"); popAberto = pop;
 }
 const escolhas = [];
-function montaEscolha(id, desenhaPop, rotulo, iconeDe) {
+function montaEscolha(id, desenhaPop, rotulo, iconeDe, aoAbrir) {
   const sel = $(id), velho = sel.closest(".chip"), icone = velho.querySelector("svg").outerHTML;
   const caixa = document.createElement("div"), btn = document.createElement("button"), pop = document.createElement("div");
   caixa.className = "escolha"; btn.className = "chip"; btn.type = "button"; btn.setAttribute("aria-haspopup", "true"); btn.setAttribute("aria-expanded", "false");
@@ -708,7 +703,7 @@ function montaEscolha(id, desenhaPop, rotulo, iconeDe) {
   caixa.append(btn, pop); velho.replaceWith(caixa); caixaSelects.append(sel);
   const escolhe = (v) => { sel.value = v; sel.dispatchEvent(new Event("change")); atualiza(); };
   const atualiza = () => { btn.innerHTML = `${iconeDe ? iconeDe(sel) : icone}<span>${esc(rotulo(sel))}</span>${seta}`; btn.title = ESCOLHAS[id]?.titulo || "Effort"; desenhaPop(pop, sel, escolhe); };
-  btn.onclick = (e) => { e.stopPropagation(); abreEscolha(pop); };
+  btn.onclick = (e) => { e.stopPropagation(); if (popAberto !== pop) aoAbrir?.(); abreEscolha(pop); };
   pop.onclick = (e) => e.stopPropagation();
   escolhas.push(atualiza); atualiza();
 }
@@ -725,7 +720,40 @@ const menuEscolha = (id) => (pop, sel, escolhe) => {
   pop.querySelectorAll(".opcao").forEach((b) => (b.onclick = () => { escolhe(b.dataset.v); fechaEscolhas(); }));
 };
 montaEscolha("modo", menuEscolha("modo"), (s) => s.selectedOptions[0]?.textContent || "", (s) => ICONES_MODO[s.value] || ICONES_MODO.default);
-montaEscolha("modelo", menuEscolha("modelo"), (s) => s.selectedOptions[0]?.textContent || "");
+// The models come from the installed Claude Code, so a new one is here as soon
+// as it has it. The older ones sit behind "More models", as they do there.
+let MODELOS = [{ valor: "", nome: "Default", descricao: "Your Claude Code's default model." }], semWorkflows = false, modeloSalvo = "", maisModelos = false, ultracode = false;
+const modeloAtual = () => MODELOS.find((m) => m.valor === $("modelo").value) || { valor: modeloSalvo, nome: modeloSalvo };
+// A saved full name shows as the entry that stands for it, and one Claude Code
+// doesn't list keeps its own name.
+function poeModelo(v) {
+  modeloSalvo = v;
+  const m = MODELOS.find((x) => x.valor === v) || MODELOS.find((x) => x.valor && x.resolve === v);
+  $("modelo").innerHTML = [...MODELOS, ...(m ? [] : [{ valor: v, nome: v }])].map((x) => `<option value="${esc(x.valor)}">${esc(x.nome)}</option>`).join("");
+  $("modelo").value = m ? m.valor : v;
+}
+async function carregaModelos() {
+  const r = await vivo.modelos(), antes = JSON.stringify([MODELOS, semWorkflows]);
+  if (!r?.modelos.length || JSON.stringify([r.modelos, r.semWorkflows]) === antes) return;
+  MODELOS = r.modelos; semWorkflows = r.semWorkflows;
+  poeModelo(modeloSalvo); atualizaEscolhas();
+}
+function menuModelos(pop, sel, escolhe) {
+  const atual = modeloAtual(), velhos = MODELOS.filter((m) => m.antigo), lista = maisModelos ? velhos : MODELOS.filter((m) => !m.antigo);
+  pop.classList.add("modelos");
+  pop.innerHTML = (maisModelos ? `<button class="pop-titulo volta">${svg('<path d="m14 8-4 4 4 4"/>')}More models</button>` : `<div class="pop-titulo">Model</div>`)
+    + lista.map((m) => `<button class="opcao${m.valor === atual.valor ? " on" : ""}" data-v="${esc(m.valor)}"><b>${esc(m.nome)}</b><small>${esc(m.descricao)}</small>${ICONE.ok}</button>`).join("")
+    + (velhos.length && !maisModelos ? `<button class="opcao mais"><b>More models</b><small>${atual.antigo ? `Using ${esc(atual.nome)}` : "Older models you can still use"}</small>${svg('<path d="m10 8 4 4-4 4"/>')}</button>` : "");
+  pop.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => { escolhe(b.dataset.v); fechaEscolhas(); }));
+  pop.querySelectorAll(".mais, .volta").forEach((b) => (b.onclick = () => { maisModelos = !maisModelos; menuModelos(pop, sel, escolhe); pop.scrollTop = 0; }));
+}
+montaEscolha("modelo", menuModelos, () => modeloAtual().nome, null, () => { maisModelos = false; atualizaEscolhas(); carregaModelos(); });
+// The levels depend on the model. Where it lacks the chosen one, Claude Code
+// runs the closest one below, so that is what shows. Ultracode goes with any
+// level, on the models that reach "xhigh".
+const temEsforco = (v) => !v || (modeloAtual().esforcos?.includes(v) ?? true);
+const nivelEsforco = (s) => { let k = Math.max(0, ESFORCO.findIndex(([v]) => v === s.value)); while (!temEsforco(ESFORCO[k][0])) k--; return k; };
+const temUltracode = () => !semWorkflows && temEsforco("xhigh");
 // Effort: "Auto" or five levels drawn as columns of tiles that grow, each
 // with one of Claude's spinner glyphs. Hovering previews a level, clicking
 // picks it, arrows move it while open. Clawd reacts to the level: dozing at
@@ -736,12 +764,14 @@ const TROCA = [[0, 0], [5, 1], [4, 2], [3, 3], [2, 4], [1, 5]];   // [speed, dep
 const medidor = (n, total = 5) => Array.from({ length: total }, (_, k) => `<i class="${k < n ? "on" : ""}"></i>`).join("");
 let esfVer = null;
 montaEscolha("esforco", (pop, sel, escolhe) => {
-  const atual = Math.max(0, ESFORCO.findIndex(([v]) => v === sel.value));
+  const atual = nivelEsforco(sel), ultra = temUltracode();
   pop.classList.add("esf");
   pop.innerHTML = `<div class="esf-cab"><canvas class="esf-clawd"></canvas><div><small>Effort</small><b class="esf-nome"></b></div><span class="esf-glifo"></span></div>
-    <div class="esf-escala"><button class="esf-auto" data-k="0"><span>Auto</span></button><div class="esf-colunas">${ESFORCO.slice(1).map((_, n) => `<button class="esf-col" data-k="${n + 1}" aria-label="${ESFORCO[n + 1][1]}">${Array.from({ length: n + 1 }, () => "<i></i>").join("")}<em>${GLIFO_ESF[n + 1]}</em></button>`).join("")}</div></div>
+    <div class="esf-escala"><button class="esf-auto" data-k="0"><span>Auto</span></button><div class="esf-colunas">${ESFORCO.slice(1).map((_, n) => `<button class="esf-col" data-k="${n + 1}" aria-label="${ESFORCO[n + 1][1]}"${temEsforco(ESFORCO[n + 1][0]) ? "" : ' disabled title="Not available on this model"'}>${Array.from({ length: n + 1 }, () => "<i></i>").join("")}<em>${GLIFO_ESF[n + 1]}</em></button>`).join("")}</div></div>
     <p class="esf-desc"></p>
-    <div class="esf-troca"><span>Speed</span><span class="esf-med" data-m="0"></span><span>Depth</span><span class="esf-med" data-m="1"></span></div>`;
+    <div class="esf-troca"><span>Speed</span><span class="esf-med" data-m="0"></span><span>Depth</span><span class="esf-med" data-m="1"></span></div>
+    <div class="esf-ultra"><span><b>Ultracode</b><small>${ultra ? "Splits big tasks among many agents. Uses much more of your limit. Lasts for this conversation." : semWorkflows ? "Workflows are turned off in your Claude Code." : "Not available on this model."}</small></span><button class="chave" role="switch" aria-label="Ultracode" aria-checked="${ultra && ultracode}"${ultra ? "" : " disabled"}><i></i></button></div>`;
+  pop.querySelector(".esf-ultra .chave").onclick = () => vivo.config({ ultracode: !ultracode });
   const mostra = (k, previa) => {
     pop.querySelector(".esf-nome").textContent = ESFORCO[k][1];
     pop.querySelector(".esf-glifo").textContent = k ? GLIFO_ESF[k] : "";
@@ -761,16 +791,19 @@ montaEscolha("esforco", (pop, sel, escolhe) => {
   esfVer = { pop, atual, escolhe };
   animaClawdEsf(pop);
 }, (s) => {
-  const i = Math.max(0, ESFORCO.findIndex(([v]) => v === s.value));
-  return i ? ESFORCO[i][1] : "Auto";
+  const i = nivelEsforco(s);
+  return (i ? ESFORCO[i][1] : "Auto") + (ultracode && temUltracode() ? " + Ultracode" : "");
 }, (s) => {
-  const i = Math.max(0, ESFORCO.findIndex(([v]) => v === s.value));
+  const i = nivelEsforco(s);
   return `<span class="esf-mini${i ? "" : " auto"}">${Array.from({ length: 5 }, (_, k) => `<i class="${k < i ? "on" : ""}"></i>`).join("")}</span>`;
 });
 addEventListener("keydown", (e) => {
   if (!esfVer || popAberto !== esfVer.pop || !/^Arrow(Left|Right)$/.test(e.key)) return;
   e.preventDefault();
-  const k = Math.max(0, Math.min(ESFORCO.length - 1, esfVer.atual + (e.key === "ArrowRight" ? 1 : -1)));
+  const passo = e.key === "ArrowRight" ? 1 : -1;
+  let k = esfVer.atual + passo;
+  while (ESFORCO[k] && !temEsforco(ESFORCO[k][0])) k += passo;
+  if (!ESFORCO[k]) return;
   esfVer.escolhe(ESFORCO[k][0]); esfVer.pop.classList.add("on"); popAberto = esfVer.pop;
 });
 // Clawd in the effort card, animated only while the card is open.
@@ -1285,7 +1318,7 @@ $("atalhosBtn").onclick = abreAtalhos;
   telaInicial();
   const e = await vivo.estado();
   mostraPasta(e.cwd);
-  $("modelo").value = e.model || ""; $("modo").value = e.modo || "default"; $("esforco").value = e.esforco || ""; atualizaEscolhas();
+  poeModelo(e.model || ""); $("modo").value = e.modo || "default"; $("esforco").value = e.esforco || ""; ultracode = !!e.ultracode; atualizaEscolhas(); carregaModelos();
   let salvo = ""; try { salvo = localStorage.getItem("tema") || ""; } catch {}
   if (salvo.includes(":")) aplicaChave(salvo); else if (idx(salvo) >= 0) aplica(idx(salvo));
   vivo.motionLista().then((l) => ($("meusN").textContent = l.length));

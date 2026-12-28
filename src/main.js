@@ -59,6 +59,9 @@ function query(args) {
   if (exe) extra.pathToClaudeCodeExecutable = exe;
   const chave = config.entrar === "chave" ? chaveApi() : "";
   if (chave) extra.env.ANTHROPIC_API_KEY = chave;
+  // Claude Code drops background work ten minutes after the last reply. An
+  // ultracode workflow can take longer: wait for it, until the person stops it.
+  if (args.options?.settings?.ultracode) extra.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = "0";
   return querySdk({ ...args, options: { ...extra, ...args.options } });
 }
 const configPath = () => path.join(app.getPath("userData"), "config.json");
@@ -176,11 +179,32 @@ async function tituloAutomatico(j, id, pergunta, resposta) {
   try {
     for await (const m of query({
       prompt: `Write a short title for this conversation: 2 to 6 words, in the same language as the request, no quotes, no final period.\n\nRequest: ${pergunta.slice(0, 600)}\n\nReply: ${resposta.slice(0, 600)}`,
-      options: { cwd: dir, model: "claude-haiku-5-5", tools: [], maxTurns: 1, persistSession: false, settingSources: [], systemPrompt: "You reply only with a short title, in the same language as the request." },
+      options: { cwd: dir, model: "haiku", tools: [], maxTurns: 1, persistSession: false, settingSources: [], systemPrompt: "You reply only with a short title, in the same language as the request." },
     })) if (m.type === "result" && m.subtype === "success") titulo = String(m.result || "").split("\n")[0].replace(/^["'“”*#\s]+|["'“”*.\s]+$/g, "").slice(0, 60);
   } catch {}
   if (!titulo) return;
   try { await renameSession(id, titulo, { dir }); enviarEvento(j, { tipo: "titulo", id, titulo }); } catch {}
+}
+
+// The models the installed Claude Code offers, asked every time because it
+// updates itself while the app is open (an idle query answers in a moment and
+// spends nothing). `overflow` marks the older ones, which its own picker keeps
+// under "More models"; `resolve` is the full name behind a short one like "opus".
+async function modelos(j) {
+  const ac = new AbortController();
+  let solta;
+  const espera = new Promise((r) => (solta = r));
+  const q = query({ prompt: (async function* () { await espera; })(), options: { cwd: j.cwd, abortController: ac, persistSession: false, strictMcpConfig: true } });
+  try {
+    const lista = await q.supportedModels();
+    const uso = (await q.getSettings?.().catch(() => null))?.applied;
+    const niveis = (m) => m?.supportedEffortLevels || [];
+    return {
+      modelos: lista.map((m) => ({ valor: m.value === "default" ? "" : m.value, resolve: m.resolvedModel || "", nome: m.value === "default" ? "Default" : m.displayName, descricao: m.description || "", antigo: !!m.overflow, esforcos: niveis(m) })),
+      // refused on a model that could run it: workflows are turned off
+      semWorkflows: uso?.ultracodeAvailable === false && niveis(lista.find((m) => m.resolvedModel === uso.model)).includes("xhigh"),
+    };
+  } finally { solta(); ac.abort(); q.return?.().catch(() => {}); }
 }
 
 // Claude Code's own slash commands, with descriptions. They come from a
@@ -307,6 +331,7 @@ async function turno(j, texto, anexos) {
       resume: j.sessionId || undefined,
       permissionMode: config.modo || "default",
       effort: config.esforco || undefined,
+      settings: j.ultracode ? { ultracode: true } : undefined,
       enableFileCheckpointing: true,
       thinking: geral.raciocinio === false ? undefined : { type: "adaptive", display: "summarized" },
       includePartialMessages: true,
@@ -331,6 +356,8 @@ async function turno(j, texto, anexos) {
   ev({ tipo: "inicio", uuid: typeof prompt === "string" ? null : uuid });
   try {
     for await (const msg of q) {
+      if (msg.type === "result") j.atual.respondeu = true;
+      else if (msg.type === "stream_event" && !msg.parent_tool_use_id) j.atual.respondeu = false;
       if (msg.session_id && msg.session_id !== j.sessionId) { j.sessionId = msg.session_id; ev({ tipo: "sessao", id: j.sessionId }); }
       if (msg.type === "system" && msg.subtype === "thinking_tokens") {
         ev({ tipo: "pensando", tokens: msg.estimated_tokens });
@@ -544,7 +571,7 @@ function criarJanela(sessao) {
 // A conversation running in another window can't be opened to send here too.
 const emOutra = (j, id) => [...janelas.values()].some((o) => o !== j && o.sessionId === id && o.atual);
 
-ipcMain.handle("estado", (e) => ({ ...config, cwd: J(e).cwd, sessionId: J(e).sessionId, rodando: !!J(e).atual, temas: TEMAS, janelas: janelas.size }));
+ipcMain.handle("estado", (e) => ({ ...config, ultracode: !!J(e).ultracode, cwd: J(e).cwd, sessionId: J(e).sessionId, rodando: !!J(e).atual, temas: TEMAS, janelas: janelas.size }));
 ipcMain.handle("enviar", (e, texto, anexos) => {
   const j = J(e);
   if (j.atual) return false;
@@ -552,6 +579,7 @@ ipcMain.handle("enviar", (e, texto, anexos) => {
   turno(j, String(texto), Array.isArray(anexos) ? anexos : []); return true;
 });
 ipcMain.handle("janela_nova", (_e, sessao) => { criarJanela(sessao || undefined); });
+ipcMain.handle("modelos", async (e) => { try { return await modelos(J(e)); } catch (e) { console.log("[modelos]", e?.message || e); return null; } });
 ipcMain.handle("comandos", async (e) => { try { return await comandos(J(e)); } catch (e) { console.log("[comandos]", e?.message || e); return []; } });
 ipcMain.handle("anexar", async (e) => {
   const r = await dialog.showOpenDialog(J(e).win, { title: "Attach files", defaultPath: J(e).cwd, properties: ["openFile", "multiSelections"] });
@@ -571,7 +599,9 @@ ipcMain.handle("motion_lista", () => {
 });
 ipcMain.handle("motion_ler", (_e, id) => { try { return JSON.parse(fs.readFileSync(path.join(pastaMotion(), idMotion(id) + ".json"), "utf8")); } catch { return null; } });
 ipcMain.handle("motion_apagar", (_e, id) => { try { fs.unlinkSync(path.join(pastaMotion(), idMotion(id) + ".json")); return true; } catch { return false; } });
-ipcMain.handle("parar", async (e) => { const a = J(e).atual; if (a) { try { await a.q.interrupt(); } catch { a.ac.abort(); } } });
+// Interrupting ends Claude's reply, not the work it left in the background:
+// once it has replied, only closing Claude Code stops that.
+ipcMain.handle("parar", async (e) => { const a = J(e).atual; if (a?.respondeu) a.ac.abort(); else if (a) { try { await a.q.interrupt(); } catch { a.ac.abort(); } } });
 ipcMain.handle("permissao", (_e, { id, decisao }) => {
   const p = pendentes.get(id); if (!p) return;
   pendentes.delete(id);
@@ -643,7 +673,7 @@ ipcMain.handle("novidades", async () => {
   try {
     for await (const m of query({
       prompt: "Search the web for the latest news (past few weeks) about Anthropic, Claude and Claude Code. Reply only with 4 short sentences in English, one per line, no bullets or links, each with one new, concrete fact (120 characters at most each). If you find nothing recent, reply with nothing.",
-      options: { cwd: app.getPath("home"), model: "claude-haiku-5-5", tools: ["WebSearch"], allowedTools: ["WebSearch"], maxTurns: 4, persistSession: false, settingSources: [], systemPrompt: "You research and summarize news accurately. Never make anything up." },
+      options: { cwd: app.getPath("home"), model: "haiku", tools: ["WebSearch"], allowedTools: ["WebSearch"], maxTurns: 4, persistSession: false, settingSources: [], systemPrompt: "You research and summarize news accurately. Never make anything up." },
     })) if (m.type === "result" && m.subtype === "success") texto = String(m.result || "");
   } catch {}
   const itens = texto.split(/\r?\n/).map((l) => l.replace(/^[-*•\d.\s]+/, "").trim()).filter((l) => l.length > 15 && l.length < 200).slice(0, 5);
@@ -674,7 +704,7 @@ ipcMain.handle("desfazer", async (e, { uuid, simular }) => {
   catch (e) { return { canRewind: false, error: String(e.message || e) }; }
   finally { solta(); ac.abort(); q.return?.().catch(() => {}); }
 });
-ipcMain.handle("nova", (e) => { const j = J(e); if (!j.atual) j.sessionId = null; return !j.atual; });
+ipcMain.handle("nova", (e) => { const j = J(e); if (!j.atual) { j.sessionId = null; desligaUltracode(j); } return !j.atual; });
 // The Claude app (Code tab) keeps its own record of each conversation — the
 // title it shows, whether it is archived — next to the transcript Claude Code
 // writes. Reading those records lets the list use the same names the person
@@ -729,6 +759,7 @@ ipcMain.handle("sessoes", async (e, { todas } = {}) => {
 ipcMain.handle("abrir_sessao", async (e, id, cwd) => {
   const j = J(e); if (j.atual) return null;
   if (cwd && cwd !== j.cwd && fs.existsSync(cwd)) j.cwd = cwd;
+  if (id !== j.sessionId) desligaUltracode(j);
   j.sessionId = id;
   try { return await historico(id, cwd || j.cwd); } catch { return []; }
 });
@@ -795,8 +826,11 @@ ipcMain.handle("pasta", async (e) => {
   if (r.canceled || !r.filePaths[0]) return null;
   config.cwd = j.cwd = r.filePaths[0]; j.sessionId = null; salvarConfig(); return j.cwd;
 });
-ipcMain.handle("config", (_e, mudanca) => { config = { ...config, ...mudanca }; salvarConfig(); avisaConfig(); return config; });
-function avisaConfig() { for (const o of janelas.values()) enviarEvento(o, { tipo: "config", modo: config.modo, model: config.model, esforco: config.esforco }); }
+// Ultracode spends far more, so as in Claude Code it lasts for one conversation
+// and is never saved.
+ipcMain.handle("config", (e, { ultracode, ...mudanca }) => { if (ultracode != null) J(e).ultracode = !!ultracode; config = { ...config, ...mudanca }; salvarConfig(); avisaConfig(); return config; });
+function desligaUltracode(j) { if (j.ultracode) { j.ultracode = false; avisaConfig(); } }
+function avisaConfig() { for (const o of janelas.values()) enviarEvento(o, { tipo: "config", modo: config.modo, model: config.model, esforco: config.esforco, ultracode: !!o.ultracode }); }
 // Everything the person customised (colours, fonts, sounds, music, icon, name).
 ipcMain.handle("visual", () => config.visual || {});
 ipcMain.handle("visual_salvar", (_e, visual) => {

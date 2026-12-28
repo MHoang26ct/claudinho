@@ -120,6 +120,39 @@ await step("Chế độ quyền được lưu và gửi cho Claude", async () =>
   const back = startOf(await sent(await send("verify:echo default"), "verify:echo default"));
   return [saved && s?.mode === "plan" && back?.mode === "default", { lưu: !!saved, plan: s?.mode, về_lại: back?.mode }];
 });
+const chip = (i) => js(`document.querySelectorAll(".escolha > .chip")[${i}].innerText.trim()`);
+const choices = () => js(`[...document.querySelectorAll(".escolha-pop.on .opcao b")].map((b) => b.textContent)`);
+await step("Model lấy từ Claude Code, model cũ nằm trong More models", async () => {
+  await idle(); await click(".escolha > .chip", 1); const now = await choices();
+  await click(".escolha-pop.on .mais"); const old = await choices();
+  await click('.escolha-pop.on [data-v="claude-opus-8"]'); const shown = await chip(1);
+  const s = startOf(await sent(await send("verify:echo old"), "verify:echo old"));
+  // Claude Code tự cập nhật trong lúc app đang mở: mở lại menu là phải thấy model mới
+  await idle(); fs.writeFileSync(path.join(work, "claude.log.novo"), ""); await click(".escolha > .chip", 1);
+  const fresh = await until(async () => (await choices()).includes("Sonnet 9.9")); await js("fechaEscolhas()");
+  return [S(now) === S(["Default", "Opus 9.1", "Haiku 9", "More models"]) && S(old) === S(["Opus 8", "Haiku 7"]) && shown === "Opus 8" && s?.model === "claude-opus-8" && !!fresh, { now, old, shown, gửi: s?.model, có_model_mới: !!fresh }];
+});
+await step("Model đã lưu từ bản trước vẫn hiện đúng tên", async () => {
+  const names = []; for (const m of ["claude-haiku-9", "claude-gone-1", ""]) { await js(`vivo.config({ model: ${S(m)} })`); await sleep(200); names.push(await chip(1)); }
+  return [S(names) === S(["Haiku 9", "claude-gone-1", "Default"]), names];
+});
+await step("Mức effort theo đúng model, Ultracode gửi kèm và tắt khi sang cuộc mới", async () => {
+  const levels = async (model) => { await js(`vivo.config({ model: ${S(model)}, esforco: "xhigh" })`); await sleep(200); return [await js(`[...document.querySelectorAll(".esf-col:disabled")].map((c) => c.getAttribute("aria-label")).join()`), await js(`!document.querySelector(".esf-ultra .chave").disabled`), await chip(2)]; };
+  const got = [await levels("claude-opus-8"), await levels("claude-haiku-7"), await levels("opus")];
+  await click(".escolha > .chip", 2); await click(".escolha-pop.on .esf-ultra .chave"); await js("fechaEscolhas()");
+  const on = startOf(await sent(await send("verify:echo ultra"), "verify:echo ultra")), label = await chip(2), saved = /ultracode/i.test(config());
+  await idle(); await sleep(500); await click("#nova"); await until(() => js("sessaoAtual === null"));
+  const off = startOf(await sent(await send("verify:echo calm"), "verify:echo calm")), after = await chip(2);
+  await idle(); await js(`vivo.config({ model: "", esforco: "" })`);
+  const want = [["Extra high", false, "High"], ["Low,Medium,High,Extra high,Max", false, "Auto"], ["", true, "Extra high"]];
+  return [S(got) === S(want) && /"ultracode":true/.test(on?.settings) && on.effort === "xhigh" && on.wait === "0" && label === "Extra high + Ultracode" && !saved && !/ultracode/.test(off?.settings) && off?.wait === null && after === "Extra high",
+    { got, bật: [on?.effort, on?.settings, on?.wait, label], lưu_lại: saved, cuộc_mới: [off?.settings, off?.wait, after] }];
+});
+await step("Nút Stop dừng được việc còn chạy nền sau khi Claude trả lời xong", async () => {
+  await send("verify:background"); await until(async () => (await text("#col"))?.includes("working in the background")); await sleep(500);
+  const running = await js("rodando"); await click("#enviar"); const stopped = await until(() => js("!rodando"), 4000);
+  return [running && !!stopped, { còn_chạy: running, đã_dừng: !!stopped }];
+});
 await step("Khóa API được mã hóa, và chỉ dùng khi chọn đăng nhập bằng khóa", async () => {
   const KEY = "sk-ant-verify-khong-that"; await idle();
   const r = await js(`vivo.contaSalvar({ entrar: "chave", chave: ${S(KEY)} })`), file = config();
@@ -222,7 +255,7 @@ await step("Thông báo nằm trên bảng Tùy chỉnh, nút gửi không lòi 
   await cdp("Emulation.setDeviceMetricsOverride", { width: 940, height: 620, deviceScaleFactor: 0, mobile: false });
   try {
     await js("alternaInfo(true)"); await sleep(700);
-    const r = await js(`(() => { const m = document.getElementById("modo"), before = m.value; m.value = "acceptEdits"; atualizaEscolhas(); const k = document.getElementById("medidor"); k.hidden = false; const c = document.getElementById("composer").getBoundingClientRect().right, b = document.getElementById("enviar").getBoundingClientRect().right; m.value = before; atualizaEscolhas(); return Math.round(c - b); })()`);
+    const r = await js(`(() => { const m = document.getElementById("modo"), f = document.getElementById("esforco"), before = [m.value, f.value]; m.value = "acceptEdits"; f.value = "xhigh"; ultracode = true; atualizaEscolhas(); const k = document.getElementById("medidor"); k.hidden = false; const c = document.getElementById("composer").getBoundingClientRect().right, b = document.getElementById("enviar").getBoundingClientRect().right; [m.value, f.value] = before; ultracode = false; atualizaEscolhas(); return Math.round(c - b); })()`);
     await js(`(async () => { await abrePersonal(); nota("on top"); })()`); await sleep(500);
     const top = await js(`(() => { const b = document.getElementById("banner").getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.id; })()`);
     return [r > 0 && top === "banner", { nút_gửi_cách_mép: r, trên_cùng: top }];

@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("vivo", {
   config: (mudanca) => ipcRenderer.invoke("config", mudanca),
   link: (url) => ipcRenderer.invoke("link", url),
   comandos: () => ipcRenderer.invoke("comandos"),
+  modelos: () => ipcRenderer.invoke("modelos"),
   anexar: () => ipcRenderer.invoke("anexar"),
   // A dropped file's path on disk ("" for pasted data, which has none).
   caminhoDe: (arquivo) => { try { return webUtils.getPathForFile(arquivo) || ""; } catch { return ""; } },
