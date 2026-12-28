@@ -1134,4 +1134,5 @@ textarea, input:not([type=range], [type=color], [type=checkbox], [type=radio], [
 .dif-nota { display: flex; align-items: flex-start; gap: 8px; } .dif-nota span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .dif-nota .icone { width: 20px; height: 20px; }
 .dif-base { display: flex; align-items: center; gap: 8px; padding-top: 10px; font-size: 12px; color: var(--ui-dim); } .dif-base span { flex: 1; }
 .jl-corpo.mem small { margin-bottom: 8px; color: var(--ui-dim); font: 11.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jl-corpo.mem .mem-aviso { margin: 0 0 8px; font-size: 12.5px; line-height: 1.6; }
 .jl-corpo.mem .mem-texto { flex: 1; min-height: 0; resize: none; font: 12.5px/1.6 var(--mono); }

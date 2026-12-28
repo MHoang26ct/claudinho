@@ -69,6 +69,9 @@ async function turn(text) {
     fs.writeFileSync(output_file, "line of output <b>x</b>\n");
     task("task_started", { description: "Watch <b>tests</b>", is_backgrounded: true, task_type: "local_bash" });
     out({ type: "system", subtype: "task_started", task_id: "quiet", description: "ambient thing", ambient: true, skip_transcript: true, task_type: "monitor", ...base() });
+    // một agent xong rồi được gọi chạy lại, cùng id
+    const again = (subtype, o) => out({ type: "system", subtype, task_id: "again", ...o, ...base() }), start = { description: "Resumed agent", task_type: "local_agent" };
+    again("task_started", start); again("task_notification", { status: "completed", output_file: "", summary: "x" }); again("task_started", start);
     await new Promise((r) => (stopTask = r));
     task("task_updated", { patch: { status: "killed" } }); task("task_notification", { status: "stopped", output_file, summary: "Stopped by the user" }); say("task over");
   } else if (text.startsWith("verify:plan")) {

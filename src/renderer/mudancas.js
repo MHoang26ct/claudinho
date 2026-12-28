@@ -2,18 +2,26 @@
 // the branch's pull request with its checks, and a window with each file's
 // diff, where a click on a line leaves a comment to send to Claude.
 
-let mud = null, prAtual = null, mudLida = false, pedidoMud = 0, comentarios = [], difAberto = null;
+let mud = null, prAtual = null, mudLida = false, lendoMud = false, mudDeNovo = 0, comentarios = [], difAberto = null;
 async function atualizaMudancas(comPr = true) {
   if (!document.body.classList.contains("info-aberta")) return;
-  const n = ++pedidoMud, antes = mud?.raiz, r = await vivo.mudancas().catch(() => null);
-  if (n !== pedidoMud) { if (comPr) atualizaMudancas(); return; }
-  mud = r; mudLida = true;
-  if (mud?.raiz !== antes) { prAtual = null; comentarios = []; }
-  desenhaInfo();
-  if (!comPr || !mud) return;
+  // one at a time: what is asked for meanwhile becomes a single run after this one (2: with the pull request)
+  if (lendoMud) { mudDeNovo = Math.max(mudDeNovo, comPr ? 2 : 1); return; }
+  lendoMud = true;
+  const pasta = $("pasta").title, r = await vivo.mudancas().catch(() => null), outra = mudDeNovo;
+  lendoMud = false; mudDeNovo = 0;
+  const mesma = pasta === $("pasta").title;
+  if (mesma) {
+    if (mud && mud.raiz !== r?.raiz) { prAtual = null; limpaDif(); }
+    mud = r; mudLida = true; desenhaInfo();
+  }
+  if (outra || !mesma) { atualizaMudancas(comPr || outra === 2); return; }
+  if (!comPr || !mud || mud !== r) return;
   const p = await vivo.pr().catch(() => null);
   if (mud?.raiz === r.raiz) { prAtual = p; desenhaInfo(); }
 }
+// comments belong to the project and the conversation they were written in
+function limpaDif() { comentarios = []; janelinhas.get("dif")?.fecha(); }
 const contaLinhas = (mais, menos) => (mais == null ? '<em class="contagem">binary</em>' : `<em class="contagem"><b>+${mais}</b><s>−${menos}</s></em>`);
 function secaoMudancas() {
   const arqs = mud?.arquivos || [], mais = arqs.reduce((t, a) => t + (a.mais || 0), 0), menos = arqs.reduce((t, a) => t + (a.menos || 0), 0);

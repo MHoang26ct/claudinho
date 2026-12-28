@@ -14,7 +14,7 @@ $("som").before(botaoInfo);
 
 const abertas = new Set(le("infoAbertas", ["ambiente", "contexto", "conectores", "saidas"]));
 // sections added after someone already chose which ones stay open start open
-if (!le("infoSecoes2", false)) { for (const id of ["mudancas", "tarefas", "plano"]) abertas.add(id); guarda("infoSecoes2", true); }
+if (!le("infoSecoes2", false)) { for (const id of ["mudancas", "tarefas", "plano"]) abertas.add(id); guarda("infoAbertas", [...abertas]); guarda("infoSecoes2", true); }
 const k = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "") + "M" : n >= 1000 ? (n / 1000).toFixed(1).replace(".0", "") + "k" : String(n));
 // Category colours: messages blue, built-in tools orange, connector tools
 // teal, the rest grey (free space darker).
@@ -36,7 +36,13 @@ async function atualizaInfo() {
   desenhaInfo();
   if (deNovo) { deNovo = false; atualizaInfo(); }
 }
+// A redraw between pressing and releasing the mouse would replace the button
+// and lose the click, so it waits for the release.
+let apertando = false, redesenha = false;
+info.addEventListener("pointerdown", (e) => { apertando = e.button === 0 && !e.ctrlKey; });
+for (const t of ["pointerup", "pointercancel", "blur"]) addEventListener(t, () => { if (!apertando) return; apertando = false; if (redesenha) setTimeout(desenhaInfo); });
 function desenhaInfo() {
+  redesenha = apertando; if (apertando) return;
   const a = dados?.ambiente || {}, c = dados?.contexto, con = dados?.conectores || [];
   const nomePasta = (a.pasta || "").split(/[\\/]/).filter(Boolean).pop() || "";
   let h = `<div class="info-topo"><b>Details</b><button class="icone" data-a="atualiza" title="Refresh">${svg('<path d="M19.5 12a7.5 7.5 0 0 1-13.1 5"/><path d="M4.5 12a7.5 7.5 0 0 1 13.1-5"/><path d="M17.6 3.5v3.6H14M6.4 20.5v-3.6H10"/>')}</button><button class="icone" data-a="fecha" title="Close">${ICONE.erro}</button></div>`;

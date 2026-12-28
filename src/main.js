@@ -332,7 +332,7 @@ function tarefa(j, m) {
   const t = j.tarefas.get(id); if (!t) return;
   if (m.output_file) t.saida = m.output_file;
   enviarEvento(j, { tipo: "tarefa", id, descricao: m.description ?? p.description, tarefaTipo: m.task_type, agente: m.subagent_type ?? m.workflow_name, instrucao: m.prompt?.slice(0, 20000), fundo: m.is_backgrounded ?? p.is_backgrounded,
-    estado: m.status ?? p.status, resumo: m.summary ?? p.error, tokens: u.total_tokens, ferramentas: u.tool_uses, ms: u.duration_ms ?? m.duration_ms });
+    estado: m.status ?? p.status ?? (m.subtype === "task_started" ? "running" : undefined), resumo: m.summary ?? p.error, tokens: u.total_tokens, ferramentas: u.tool_uses, ms: u.duration_ms ?? m.duration_ms });
 }
 
 async function turno(j, texto, anexos) {
@@ -671,7 +671,8 @@ ipcMain.handle("painel", async (e) => {
       for (let i = 0; i < 12 && st.some((c) => c.status === "pending"); i++) { await new Promise((r) => setTimeout(r, 500)); st = await q.mcpServerStatus(); }
       return [ctx, st];
     });
-    j.memoria = new Set((contexto?.memoryFiles || []).map((m) => m.path));
+    // added, not replaced: a file open in the editor can still be saved after a folder change
+    j.memoria ??= new Set(); for (const m of contexto?.memoryFiles || []) j.memoria.add(m.path);
     return {
       ambiente: { ...ambiente, modelo: contexto?.model || ambiente.modelo },
       contexto: contexto && { total: contexto.totalTokens, max: contexto.maxTokens, pct: contexto.percentage, categorias: (contexto.categories || []).map((c) => ({ nome: c.name, tokens: c.tokens, cor: c.color, tipo: c.kind || (c.isDeferred ? "deferred" : "used") })), memoria: (contexto.memoryFiles || []).map((m) => ({ caminho: m.path, tokens: m.tokens })) },

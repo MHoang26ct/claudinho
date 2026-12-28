@@ -269,10 +269,11 @@ await step("Bảng bên phải: thay đổi trong Git, xem diff, góp ý từng 
 });
 await step("Bảng bên phải: tác vụ nền dừng được, kế hoạch đọc được, sửa được file hướng dẫn", async () => {
   const sec = (id) => `#info [data-sec="${id}"]`, got = {}, file = path.join(fs.realpathSync(path.join(work, "project")), "CLAUDE.md");
+  got.mục_mới_được_nhớ = await js(`JSON.parse(localStorage.getItem("infoAbertas") || "[]").includes("mudancas")`);
   await idle(); await js("alternaInfo(true)"); const from = await send("verify:task");
-  got.đang_chạy = !!(await until(async () => { const t = await text(sec("tarefas")); return t?.includes("Watch <b>tests</b>") && /running/i.test(t); })); got.bỏ_việc_ngầm = !(await text(sec("tarefas")))?.includes("ambient thing");
-  await click(sec("tarefas") + " [data-para]"); got.dừng = !!(await until(() => log().slice(from).find((l) => l.subtype === "stop_task"))) && !!(await until(async () => /stopped/i.test(await text(sec("tarefas"))))); await idle();
-  await click(sec("tarefas") + " [data-tarefa]"); got.kết_quả = !!(await until(async () => (await text('.janelinha[data-id="tarefa"]'))?.includes("line of output <b>x</b>"))); await click('.janelinha[data-id="tarefa"] header .fechar'); await sleep(300);
+  got.đang_chạy = !!(await until(async () => { const t = await text(sec("tarefas")); return t?.includes("Watch <b>tests</b>") && /running/i.test(t); })); got.chạy_lại = !!(await until(async () => /2 running/.test(await text(sec("tarefas"))), 2000)); got.bỏ_việc_ngầm = !(await text(sec("tarefas")))?.includes("ambient thing");
+  await click(sec("tarefas") + ' [data-para="task1"]'); got.dừng = !!(await until(() => log().slice(from).find((l) => l.subtype === "stop_task"))) && !!(await until(async () => /stopped/i.test(await text(sec("tarefas"))))); await idle();
+  await click(sec("tarefas") + ' [data-tarefa="task1"]'); got.kết_quả = !!(await until(async () => (await text('.janelinha[data-id="tarefa"]'))?.includes("line of output <b>x</b>"))); await click('.janelinha[data-id="tarefa"] header .fechar'); await sleep(300);
   await send("verify:plan"); await click(sec("plano") + " [data-plano]"); got.kế_hoạch = !!(await until(async () => { const t = await text('.janelinha[data-id="planoTexto"]'); return t?.includes("Ship it") && t.includes("first"); })) && (await js("window.HACKED ?? null")) === null;
   await click('.janelinha[data-id="planoTexto"] header .fechar'); await sleep(300); await idle();
   fs.writeFileSync(file, "old rule\n"); await type("/memory"); await enter(); await until(() => count(sec("memoria") + " [data-memoria]"), 1500) || await click('#info [data-a="atualiza"]');
@@ -281,6 +282,29 @@ await step("Bảng bên phải: tác vụ nền dừng được, kế hoạch đ
   got.lưu = (await save("new rule\n")) === "new rule\n"; fs.writeFileSync(file, "changed elsewhere\n"); fs.utimesSync(file, new Date(), new Date(Date.now() + 5000)); got.không_đè = (await save("mine\n")) === "changed elsewhere\n";
   got.chỉ_file_hướng_dẫn = !!(await js(`vivo.memoriaLer("/etc/hosts").then((r) => r.erro)`)) && !!(await js(`vivo.memoriaSalvar(${S(path.join(work, "claude.log"))}, "x", 0).then((r) => r.erro)`));
   await click('.janelinha.on header .fechar'); await sleep(300); fs.rmSync(file); await js("alternaInfo(false)"); await js("novaConversa()"); got.cuộc_mới_thì_trống = await js("tarefas.size === 0");
+  return [Object.values(got).every(Boolean), got];
+});
+await step("Bảng bên phải: không đọc Git lặp mãi, không mất chữ hay cú bấm, không lẫn dự án", async () => {
+  const dir = fs.realpathSync(path.join(work, "project")), file = path.join(dir, "CLAUDE.md"), slow = path.join(work, "home/.local/bin/git"), area = '.janelinha.on textarea.mem-texto', got = {};
+  const value = () => js(`document.querySelector(${S(area)})?.value`), put = (t) => js(`(() => { const a = document.querySelector(${S(area)}); a.value = ${S(t)}; a.oninput(); })()`), save = async () => { await click('.janelinha.on [data-a="salva"]'); await sleep(350); return fs.readFileSync(file, "utf8"); }, close = async () => { await click(".janelinha.on header .fechar"); await sleep(300); };
+  await idle(); await js("alternaInfo(true)");
+  // git chậm, hai lần làm mới chồng nhau: phải tự dừng
+  execFileSync("git", ["init", "-q"], { cwd: dir }); fs.writeFileSync(path.join(dir, "n.txt"), "n1\n"); fs.writeFileSync(slow, `#!/bin/sh\necho x >> "${work}/git.log"\nsleep 0.05\nexec /usr/bin/git "$@"\n`, { mode: 0o755 });
+  const runs = () => fs.readFileSync(path.join(work, "git.log"), "utf8").length; await js("(atualizaMudancas(), setTimeout(atualizaMudancas, 60), setTimeout(atualizaMudancas, 120), 1)"); await sleep(2500); const before = runs(); await sleep(1200); got.git_tự_dừng = runs() === before && before < 100; fs.rmSync(slow);
+  // góp ý của dự án này không theo sang dự án khác
+  await js(`(async () => { await abreDif({ caminho: "n.txt", mais: 1, menos: 0 }); comentarios.push({ caminho: "n.txt", s: "+", linha: 1, codigo: "n1", texto: "t" }); alternaInfo(false); const p = $("pasta").title; mostraPasta("/elsewhere"); mostraPasta(p); })()`); await sleep(300);
+  got.không_lẫn_dự_án = await js(`comentarios.length === 0 && !document.querySelector('.janelinha.on[data-id="dif"]')`); await js("(janelinhas.get('dif')?.fecha(), alternaInfo(true), 1)"); await sleep(300);
+  // vẽ lại bảng giữa lúc nhấn và nhả chuột
+  const at = await js(`(() => { const r = document.querySelector('#info [data-sec="mudancas"] .info-cab').getBoundingClientRect(); return { x: r.x + 30, y: r.y + r.height / 2 }; })()`), isOpen = () => js(`document.querySelector('#info [data-sec="mudancas"]').classList.contains("aberta")`), was = await isOpen();
+  await cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 }); await js("(desenhaInfo(), 1)"); await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 }); await sleep(150); got.bấm_vẫn_ăn = (await isOpen()) !== was; await js(`(abertas.add("mudancas"), 1)`);
+  // CRLF giữ nguyên; đổi dự án vẫn lưu được; bản nháp cũ không lặng lẽ đè bản mới
+  const open = async () => { await js(`abreMemoria(${S(file)})`); await until(() => count(area)); };
+  fs.writeFileSync(file, "a\r\nb\r\n"); fs.utimesSync(file, 1e9, 1e9); await js("atualizaInfo()"); await until(() => js("dados?.contexto?.memoria?.length === 1")); await open();
+  const old = fs.readFileSync(file); fs.rmSync(file); await js("atualizaInfo()"); await until(() => js("dados?.contexto?.memoria?.length === 0")); fs.writeFileSync(file, old); fs.utimesSync(file, 1e9, 1e9);
+  await js(`(document.querySelector(${S(area)}), 1)`); await put("a\nc\n"); const saved = await save(); got.lưu_sau_khi_đổi_dự_án = saved.includes("c"); got.giữ_CRLF = saved === "a\r\nc\r\n";
+  await put("my draft\n"); await close(); fs.writeFileSync(file, "newer\n"); fs.utimesSync(file, new Date(), new Date(Date.now() + 9000)); await js("atualizaInfo()"); await sleep(500); await open();
+  got.báo_bản_mới = (await value()) === "my draft\n" && !!(await count('.janelinha.on .mem-aviso:not([hidden])')); if (got.báo_bản_mới) { await click('.janelinha.on [data-a="disco"]'); await sleep(200); got.lấy_bản_mới = (await value()) === "newer\n"; }
+  await close(); for (const f of [".git", "n.txt", "CLAUDE.md"]) fs.rmSync(path.join(dir, f), { recursive: true, force: true }); await js("alternaInfo(false)");
   return [Object.values(got).every(Boolean), got];
 });
 await step("Open in Claude chuyển đúng cuộc trò chuyện sang app Claude, lỗi thì báo", async () => {

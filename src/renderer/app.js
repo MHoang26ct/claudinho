@@ -691,7 +691,7 @@ async function abreSessao(id, titulo) {
   if (!hist) return;
   if (alvo?.cwd && alvo.cwd !== pastaAntes) { mostraPasta(alvo.cwd); todosComandos = buscandoComandos = null; }
   window.transicaoDither?.();
-  if (id !== sessaoAtual) { limpaBtw(); limpaTarefas(); }
+  if (id !== sessaoAtual) { limpaBtw(); limpaTarefas(); limpaDif(); }
   sessaoAtual = id; $("titulo").textContent = titulo;
   col.innerHTML = ""; ferramentas.clear(); segmento = null; bufferTexto = ""; tiraPensando(); escondePlano(); $("medidor").hidden = true;
   for (const m of hist) {
@@ -706,13 +706,13 @@ async function abreSessao(id, titulo) {
 async function novaConversa() {
   if (rodando || !(await vivo.nova())) return;
   window.transicaoDither?.();
-  limpaBtw(); limpaTarefas();
+  limpaBtw(); limpaTarefas(); limpaDif();
   sessaoAtual = null; $("titulo").textContent = "New conversation";
   ferramentas.clear(); segmento = null; bufferTexto = ""; tiraPensando(); telaInicial(); marcaSessao(); escondePlano(); $("medidor").hidden = true; entrada.focus();
 }
 $("nova").onclick = novaConversa;
 $("pasta").onclick = async () => { if (rodando) { nota("Wait for Claude to finish before changing folders."); return; } const p = await vivo.pasta(); if (p) { mostraPasta(p); novaConversa(); carregaSessoes(); todosComandos = buscandoComandos = null; } };
-const mostraPasta = (p) => { $("pastaNome").textContent = p.split(/[\\/]/).pop() || p; $("pasta").title = p; const b = col.querySelector(".boas-pasta span"); if (b) b.textContent = $("pastaNome").textContent; };
+const mostraPasta = (p) => { if ($("pasta").title !== p && typeof limpaDif === "function") limpaDif(); $("pastaNome").textContent = p.split(/[\\/]/).pop() || p; $("pasta").title = p; const b = col.querySelector(".boas-pasta span"); if (b) b.textContent = $("pastaNome").textContent; };
 $("modelo").onchange = () => vivo.config({ model: $("modelo").value });
 $("modo").onchange = () => vivo.config({ modo: $("modo").value });
 $("esforco").onchange = () => vivo.config({ esforco: $("esforco").value });
