@@ -77,7 +77,8 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     if (!["initialize", "mcp_message"].includes(m.request.subtype)) log({ kind: "control", subtype: m.request.subtype });
     out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: answers[m.request.subtype] || {} } });
     if (m.request.subtype === "interrupt") endReply?.();
-    if (m.request.subtype === "interrupt" && !background) process.exit(0); // như bản thật: ngắt lượt không dừng việc chạy nền
+    // như bản thật: bị ngắt lúc đang trả lời thì báo kết quả lỗi rồi thoát với mã 1. Có việc chạy nền thì không thoát, để thử app tự tắt nó
+    if (m.request.subtype === "interrupt" && !background) process.stdout.write(JSON.stringify({ type: "result", subtype: "error_during_execution", is_error: true, duration_ms: 5, duration_api_ms: 5, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 10, output_tokens: 5 }, modelUsage: {}, permission_denials: [], errors: [], ...base() }) + "\n", () => process.exit(1));
   } else if (m.type === "control_response") {
     waiting.get(m.response.request_id)?.(m.response.response); waiting.delete(m.response.request_id);
   } else if (m.type === "user") {

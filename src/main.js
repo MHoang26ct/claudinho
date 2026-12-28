@@ -398,7 +398,7 @@ async function turno(j, texto, anexos) {
       } else if (msg.type === "rate_limit_event") {
         ev({ tipo: "limite", info: msg.rate_limit_info });
       } else if (msg.type === "result") {
-        ev({ tipo: "fim", ok: msg.subtype === "success" && !msg.is_error, duracao: msg.duration_ms, detalhe: msg.subtype });
+        ev({ tipo: "fim", ok: msg.subtype === "success" && !msg.is_error, duracao: msg.duration_ms, detalhe: msg.subtype, parou: !!j.atual.parando });
         const usos = Object.values(msg.modelUsage || {});
         const janela = Math.max(0, ...usos.map((m) => m.contextWindow || 0));
         const saida = usos.reduce((n, m) => n + (m.outputTokens || 0), 0);
@@ -406,7 +406,8 @@ async function turno(j, texto, anexos) {
       }
     }
   } catch (err) {
-    if (!ac.signal.aborted) ev({ tipo: "erro", texto: String(err?.message || err) });
+    // after Stop, Claude Code reports an error and quits: that is not a failure
+    if (!ac.signal.aborted && !j.atual.parando) ev({ tipo: "erro", texto: String(err?.message || err) });
   } finally {
     j.atual = null;
     ev({ tipo: "parado" });

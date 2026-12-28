@@ -221,7 +221,7 @@ vivo.aoEvento((ev) => {
     case "aplicar_arte": aplicaChave(ev.chave); break;
     case "sessao": sessaoAtual = ev.id; marcaSessao(); break;
     case "info": break;
-    case "fim": if (!ev.ok && ev.detalhe !== "success") aviso(`Stopped: ${ev.detalhe}`, true); break;
+    case "fim": if (!ev.ok && ev.detalhe !== "success") aviso(ev.parou ? "Stopped." : `Stopped: ${ev.detalhe}`, !ev.parou); break;
     case "erro": tiraPensando(); aviso(ev.texto, true); window.somEvento?.("erro"); break;
     case "parado":
       tiraPensando(); fechaSegmento(); setRodando(false); carregaSessoes();

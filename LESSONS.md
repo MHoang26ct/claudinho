@@ -23,3 +23,4 @@ Lỗi lặp lại lần hai thì chuyển thành lint rule hoặc test, đừng 
 | 2026-12-28 | Dòng `default` của `supportedModels` | Default ghi sai model khi cài đặt Claude Code đã chọn sẵn model khác | Review | `smoke.mjs`: "Default ghi đúng model…". Model thật nằm ở `getSettings().applied` |
 | 2026-12-28 | `j.sessionId =` trong `main.js`, `desligaUltracode` | Nhân bản cuộc khác thì Ultracode vẫn bật | Review | `smoke.mjs`: "Nhân bản cuộc khác…" |
 | 2026-12-28 | `.slice(` trong `permissao` của `app.js` | Thẻ xin quyền cắt nội dung dài mà không báo | Review | `smoke.mjs`: "Thẻ xin quyền hiện đủ…" |
+| 2026-12-28 | `catch (err)` trong `turno` của `main.js`, `case "fim"` trong `app.js` | Bấm Stop lúc Claude đang trả lời thì hiện hai dòng lỗi đỏ | Thử với Claude Code thật | `smoke.mjs`: "Bấm Stop lúc Claude đang trả lời…". Bị ngắt thì Claude Code báo lỗi rồi thoát mã 1: xem `parando` trước khi báo lỗi |

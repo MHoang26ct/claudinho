@@ -157,6 +157,12 @@ await step("Nút Stop dừng được việc còn chạy nền sau khi Claude tr
   }
   return [Object.values(got).every(Boolean), got];
 });
+await step("Bấm Stop lúc Claude đang trả lời thì chỉ ghi là đã dừng, không báo lỗi", async () => {
+  await click("#nova"); await sent(await send("verify:hang"), "verify:hang"); await sleep(300);
+  await click("#enviar"); const stopped = await until(() => js("!rodando"), 5000);
+  const notes = await js(`[...document.querySelectorAll("#col .aviso")].map((e) => [e.className, e.innerText.trim()])`);
+  return [!!stopped && S(notes) === S([["aviso", "Stopped."]]), { đã_dừng: !!stopped, ghi_chú: notes }];
+});
 await step("Default ghi đúng model mà Claude Code sẽ dùng, và hỏi danh sách không chạy hook", async () => {
   const flag = path.join(work, "claude.log.padrao"); fs.writeFileSync(flag, ""); const from = log().length;
   await click(".escolha > .chip", 1); const says = await until(() => js(`(() => { const t = document.querySelector('.escolha-pop.modelos [data-v=""] small').innerText; return t.includes("Opus 8") && t; })()`), 3000);
