@@ -3,7 +3,7 @@
   "productName": "Claudinho",
   "version": "1.0.2",
   "private": true,
-  "description": "Claudinho: o seu Claude Code, agora com mais vida",
+  "description": "Claudinho: your Claude Code, now with more life",
   "type": "module",
   "main": "src/main.js",
   "scripts": {
@@ -38,6 +38,24 @@
       "!node_modules/@anthropic-ai/claude-agent-sdk-*/**",
       "!**/*.map"
     ],
-    "asar": true
+    "asar": true,
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64", "x64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["arm64", "x64"]
+        }
+      ],
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "icon": "src/icone-512.png",
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "notarize": false
+    }
   }
 }

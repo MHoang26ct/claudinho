@@ -1,85 +1,126 @@
-# Claudinho
+# Claudinho for macOS
 
-O seu Claude Code, agora com mais vida. Um app de desktop que conversa com o **Claude Code** de verdade (pelo SDK oficial de agentes) e desenha a conversa sobre papéis de parede ASCII vivos, com o Clawd do seu lado: 15 temas animados com música e sons, 278 animações da biblioteca ASCII Magic, papéis de parede do Wallpaper Engine, vídeos, imagens e GIFs seus.
+Your Claude Code, now with more life. A desktop app that talks to the real **Claude Code** (through the official agent SDK) and draws the conversation over living ASCII wallpapers, with Clawd by your side: 15 animated themes with music and sounds, 278 animations from the ASCII Magic library, and your own videos, images and GIFs.
 
-Site: [meuclaudinho.com.br](https://meuclaudinho.com.br) · Feito por [Luis Roberto](https://luisrobertoportifolio.com)
+This is a macOS port, in English, of [Claudinho](https://github.com/Lu1sR0/claudinho) by [Luis Roberto](https://luisrobertoportifolio.com), who designed and wrote the original app. Original site (in Portuguese): [meuclaudinho.com.br](https://meuclaudinho.com.br).
 
-## Instalar
+## Install
 
-1. Instale o [Claude Code](https://code.claude.com/docs/en/setup) e entre com a sua conta (o Claudinho usa o Claude Code que está no seu computador).
-2. Baixe o instalador em [Releases](../../releases/latest) (`Claudinho-Setup.exe`) e abra. Windows 10 ou 11.
-3. Depois de instalado, o Claudinho se atualiza sozinho: baixa a versão nova em segundo plano e avisa na barra lateral (também em Personalizar → Geral → Atualizações).
-4. O instalador não é assinado: se o Windows mostrar "O Windows protegeu o seu computador", clique em **Mais informações → Executar assim mesmo**.
+There is no published release of this port yet, so you build it from source. You need [Node.js](https://nodejs.org) and git.
 
-**Como o Claudinho entra no Claude**: por padrão, com o login do próprio Claude Code (o seu plano). Em Personalizar → Geral → Conta dá pra usar uma **chave de API da Anthropic** no lugar (cobrada por uso); a chave fica cifrada pelo sistema.
+1. Install [Claude Code](https://code.claude.com/docs/en/setup) and sign in with your account. Claudinho does not carry its own copy: it uses the one on your Mac, found in the usual folders, on the PATH, or through your login shell.
+2. Build the app:
 
-## Desenvolver
+   ```bash
+   git clone -b mac https://github.com/MHoang26ct/claudinho.git
+   cd claudinho
+   npm install
+   npm run dist
+   ```
+
+3. Open the `.dmg` for your Mac in `dist/` (`arm64` for Apple silicon, `x64` for Intel) and drag Claudinho to Applications.
+
+**If macOS blocks the app**: it is not signed with an Apple Developer ID, so a copy that was downloaded or sent to you is blocked the first time. Try to open it once, then go to **System Settings > Privacy & Security** and click **Open Anyway**.
+
+**Signing in**: by default Claudinho uses Claude Code's own login (your plan). In Customize > General > Account you can use an **Anthropic API key** instead (billed by usage); the key is stored encrypted by the system.
+
+## Develop
 
 ```bash
 npm install
-npm start          # abre o app
-npm run dist       # gera o instalador em dist/
+npm start          # opens the app
+npm run dist       # builds the .dmg and .zip for arm64 and x64 in dist/
 ```
 
-## Como usar
+## How to use
 
-- **Pasta do projeto** (barra lateral): a pasta onde o Claude Code trabalha.
-- **Conversas**: "Todas" mostra as conversas do Claude Code de todos os projetos (as do terminal, do app do Claude na aba Code e das outras janelas), com o nome do projeto em cada uma; "Esta pasta" mostra só as da pasta atual. A lista sincroniza sozinha quando qualquer conversa muda, e o botão ⟳ força na hora. Abrir uma conversa de outro projeto leva a janela para a pasta dele. As conversas do claude.ai (chat da web/app) não aparecem: elas ficam nos servidores da Anthropic, sem acesso oficial.
-- **Modelo e permissões**: escolha na barra lateral. Em "Perguntar", cada ferramenta que precisa de aprovação aparece como um cartão com Permitir, Sempre nesta sessão e Negar.
-- **Temas**: peça ao Claude (*"deixa o chat com a Honu Lagoon"*), digite `/tema`, `/tema lareira`, `/tema padrão`, ou use o botão 🎨 Temas.
-- **Biblioteca**: a aba Biblioteca do seletor tem 278 animações da [ASCII Magic](https://www.ascii-magic.com/ascii) (MIT), de 9 categorias: paisagens, cidades, cosmos, clima e natureza, animais, algoritmos, arcade, datas e mascotes (a lista fica em `tools/indice-magia.mjs`), com busca e categorias. `/fundo gato` abre a busca; o Claude também procura e aplica (*"põe um fundo de chuva"*).
-- **Meus**: crie no [ASCII Motion](https://www.ascii-motion.com), exporte como JSON e importe (botão, `/importar` ou arrastando o arquivo para a aba). Sessões `.asciimtn` sem camadas também entram.
-- **Anexos**: clipe no campo de mensagem, arrastar arquivos para a janela ou colar imagens (Ctrl+V). Imagens vão para o Claude; os outros arquivos ele abre pelo caminho.
-- **Comandos**: digite `/` para ver os comandos do app e os do Claude Code (skills, `/compact`, `/review`…). Setas escolhem, Tab completa, Enter executa.
-- **Esforço**: a barrinha ao lado do modelo define quanto o Claude pensa (padrão a máximo). Permissões e modelo abrem um menu que explica cada opção.
-- **Conversas**: fixar no topo, duplicar, exportar em Markdown, renomear e apagar (menu ⋯). A busca (Ctrl+K) procura também dentro das mensagens.
-- **Respostas**: copiar, ler em voz alta e **ramificar daqui** (nova conversa a partir daquela resposta; a original fica intacta). Hora em cada mensagem.
-- **Enquanto o Claude trabalha**: o que você enviar entra na fila e sai quando ele terminar. O plano dele (lista de tarefas) fica fixo acima do campo, e o medidor ao lado do botão mostra quanto do contexto já foi usado.
-- **Avisos**: com a janela em segundo plano, uma notificação avisa quando o Claude termina ou precisa de aprovação. Ctrl+Shift+Espaço mostra o Claudinho de qualquer lugar. Ctrl+/ lista os atalhos.
-- **Clawd**: o mascote do Claude Code está em todo lugar. Na abertura ele se monta com ladrilhos; na tela inicial ele segue o mouse com os olhos, acena quando você passa por cima, pula e solta faíscas no clique e dorme se você fica parado; ao lado do campo de mensagem ele acompanha o Claude (pensa, digita, chama você, pula quando termina); na barra lateral e no "pensando" ele balança e digita. Dá pra **pegar o Clawd** ao lado do campo: ele balança pendurado no mouse, cai quando você solta (e fica tonto se for arremessado) e volta andando pro lugar; clique nele e ele pula e fala (tem muitas falas). De vez em quando ele espia de trás da barra lateral quando você passa o mouse num projeto. Ele também é o ícone do app; o atalho **Claudinho** na pasta abre o app com esse ícone.
-- **Várias janelas**: abra uma conversa em outra janela (menu ⋯ da conversa) ou uma janela nova com Ctrl+Shift+N; cada janela tem a sua conversa.
-- **Barra lateral**: grupos (pastas que abrem e fecham; arraste conversas para elas) e cores para as conversas, no menu ⋯.
-- **Respostas longas** vêm dobradas, com um índice dos títulos e "Ler a resposta inteira".
-- **Janelinhas flutuantes** (arraste pelo título, redimensione pelo canto e fixe no alfinete para ela ficar aberta no mesmo lugar, mesmo depois de fechar o app): **Alterações da conversa** (botão no topo: todos os arquivos mudados, com diff e "desfazer a partir daqui"), o **plano** do Claude destacado e o **player de música** (no botão de som).
-- **Clique direito** no papel de parede abre um menu radial. `!comando` no campo pede ao Claude para rodar no terminal. Clique direito num bloquinho do trilho volta os arquivos para antes dali.
-- **Enquanto o Claude trabalha**: o raciocínio aparece num bloco recolhível, cada ferramenta vira um bloquinho no trilho do topo (clique para ir até ela), edições aparecem como diff (+/−), e o papel de parede reage (ondas, ritmo).
-- **Desfazer**: passe o mouse numa mensagem sua e clique na seta: os arquivos que o Claude mudou a partir dali voltam ao que eram (com prévia antes).
-- **Perguntas do Claude** viram um formulário com as opções; **textos colados grandes** viram um anexo que dá pra abrir e editar; **título automático** para conversas novas; aviso e "continuar sozinho" quando o limite do plano estoura.
-- **Personalizar** (barra lateral ou `/personalizar`):
-  - **Geral**: enviar com Enter ou Ctrl+Enter, **desempenho** (Automático, Máximo ou Leve), mostrar raciocínio, título automático, Clawd, papel de parede que reage, notificações e a **conta** (login do Claude Code ou chave de API).
-  - **Fundo**: imagens, GIFs e vídeos seus como papel de parede (também arrastando para a aba Meus), e papéis de parede de vídeo e de página do **Wallpaper Engine** (os de cena só rodam dentro dele), com ajuste, escurecer, desfocar e som do vídeo.
-  - **Cores**: paletas prontas, cor de destaque, do texto e do vidro, opacidade e desfoque do vidro, vidro claro ou escuro.
-  - **Fontes**: fonte da interface e do código (da internet ou seus arquivos .ttf/.otf/.woff), tamanho do texto e largura da conversa.
-  - **Sons**: um som seu para enviar, terminar, pedido de aprovação, erro, clique no papel de parede e abrir o app.
-  - **Música**: suas músicas tocando em sequência ou aleatórias, no lugar da música dos temas ou junto (controles também no botão de som).
-  - **Ícone e nome**: ícone da janela e da barra de tarefas, opcionalmente na barra lateral, e o nome do app.
-  - Os arquivos ficam copiados em `%APPDATA%\Claudinho\pessoal`; "Restaurar tudo" volta ao padrão.
-- **Uso do plano** (botão de fôlego no topo): o Clawd treina na academia; vai cansando conforme a sessão de 5 horas enche e dorme quando bate o limite, com a hora em que libera. Mostra também a semana e por modelo.
-- **Clawd conversa**: de tempos em tempos ele comenta o projeto, conta curiosidades do Claude e da Anthropic, dá dicas do app e traz novidades (uma busca rápida por dia). Clique nele para ouvir a próxima. Dá pra desligar em Personalizar → Geral.
-- **Créditos**: na barra lateral, quem fez cada arte e cada parte do app.
-- **Som**: botão no topo (começa desligado).
-- `/nova` começa uma conversa nova.
+### Conversations
 
-## Estrutura
+- **Project folder** (sidebar): the folder Claude Code works in (`~/Projects` at first).
+- **List**: "All" shows the Claude Code conversations of every project (from the terminal, the Code tab of the Claude app and other windows), each with its project name; "This folder" shows only the current one. The list syncs by itself, and ⟳ forces it. Opening a conversation from another project takes the window to its folder. Conversations from claude.ai chat do not appear: they live on Anthropic's servers, with no official access.
+- **Organize**: pin, duplicate, export as Markdown, rename, delete, colour, or drag into groups (⋯ menu). Search (⌘ K) also looks inside the messages.
+- **Several windows**: open a conversation in another window (⋯ menu) or a new window with ⇧ ⌘ N; each one has its own conversation. Closing every window keeps the app running in the Dock.
+- **Message navigator**: a column of dots on the left of a conversation, one per message you sent. Hover to preview, click to jump, arrow keys to move. It hides itself when the window is too narrow for it.
 
-- `src/main.js`: a janela e a ponte com o Claude Code (`query()` do `@anthropic-ai/claude-agent-sdk`), permissões e as ferramentas de tema que o Claude pode chamar.
-- `src/preload.cjs`: as chamadas que a janela pode fazer.
-- `src/renderer/`: a interface (`index.html`, `app.css`, `app.js`) e o motor dos papéis de parede (`wallpapers/`).
-- `src/renderer/wallpapers/arte.mjs`: toca as peças da ASCII Magic e as animações importadas; `magia-indice.js` é gerado por `node tools/indice-magia.mjs`.
-- `docs/pesquisa-melhorias.md`: o que os usuários mais pedem ao Claude e conceitos de design, com o que já foi feito e o que falta.
-- `src/renderer/personalizar.js`: o painel Personalizar (cores, fontes, sons, música, ícone e nome).
-- `src/renderer/extras.js`, `clawd-arte.js`, `clawd.js`, `interface.js`, `os.js`: raciocínio, diffs, desfazer, perguntas, limites, o Clawd, o trilho de atividade, as janelinhas e o menu radial.
-- `src/renderer/simulador.js`: abre a interface num navegador comum com respostas de mentira, para mexer no visual sem o Claude Code.
+### Messages
 
-## Testes
+- **Model, permissions and effort**: each menu explains its options. With permissions on "Ask", every tool that needs approval appears as a card with Allow, Always this session and Deny. Effort sets how much Claude thinks, from Default to Max.
+- **Attachments**: use the paperclip, drag files into the window or paste images (⌘ V). Images go to Claude; it opens other files by their path. Large pasted texts become an attachment you can open and edit.
+- **Commands**: type `/` for the app's commands and Claude Code's (skills, `/compact`, `/review`…). Arrows choose, Tab completes, Enter runs. `/new` starts a conversation. `!command` asks Claude to run something in the terminal.
+- **Answers**: copy, read aloud, or **branch from here** (a new conversation from that answer; the original stays as it was). Long answers come folded, with an index of their headings.
+- **Claude's questions** become a form with the options. New conversations get an automatic title.
 
-- `node tools/teste-sdk.mjs`: uma pergunta curta pelo SDK, para conferir o login e o streaming.
-- `VIVO_LOG=1 VIVO_TESTE="mensagem" npm start`: envia a mensagem ao abrir e registra os eventos no terminal (`VIVO_ANEXO=arquivo` anexa um arquivo).
-- `node`/testes: com `VIVO_PASTA` ou `VIVO_JS` o app usa um perfil separado (`%APPDATA%\Claudinho-teste`), então os testes não mexem nas suas configurações e rodam com o app aberto.
-- `VIVO_MOTION=arquivo.json`: importa uma animação do ASCII Motion ao abrir. `VIVO_JS="expressão" VIVO_FOTO=tela.png`: roda um código na janela e salva uma foto dela.
+### While Claude works
 
-## Licença e créditos
+- **Queue**: what you send waits and goes out when Claude finishes. Its task list stays above the message field, and the meter next to the button shows how much of the context is used.
+- **Activity**: reasoning appears in a collapsible block, each tool becomes a small block on the rail at the top (click to go to it), edits appear as a diff, and the wallpaper reacts.
+- **Undo**: hover over one of your messages and click the arrow to return the files Claude changed from there on to what they were, with a preview first. Right-click a block on the rail to go back to before that step.
+- **Floating windows**: **Changes** (every changed file, with its diff), Claude's **plan** and the **music player**. Drag by the title, resize by the corner, pin to keep one open in the same place.
+- **Notifications**: with the window in the background, you are told when Claude finishes or needs approval. When the plan limit is hit, the app can continue by itself once it resets.
+- **Plan usage** (button at the top): Clawd works out at the gym, gets tired as the 5-hour session fills up and sleeps at the limit, with the time it resets. Also shows the week and the usage per model.
 
-Código sob a licença MIT (veja `LICENSE`). As animações da biblioteca vêm do pacote [ascii-magic-art](https://www.ascii-magic.com/ascii) (MIT). O Claude Agent SDK é da Anthropic e segue os termos dela.
+### Wallpapers
 
-O Claudinho é um projeto independente de fã. Não é afiliado nem endossado pela Anthropic. Claude, Claude Code e Clawd são marcas da Anthropic.
+- **Themes**: ask Claude (*"put Honu Lagoon on the chat"*), type `/theme`, `/theme fireplace` or `/theme default`, or use the Themes button.
+- **Library**: 278 animations from [ASCII Magic](https://www.ascii-magic.com/ascii) (MIT) in 9 categories, with search. `/background cat` opens the search; Claude can also find and apply one (*"put on a rain background"*).
+- **Mine**: make an animation in [ASCII Motion](https://www.ascii-motion.com), export it as JSON and import it (the button, `/import`, or drag the file onto the tab). `.asciimtn` sessions without layers work too.
+- **Radial menu**: right-click the wallpaper.
+- **Sound**: the button at the top (off at first).
+
+### Customize
+
+In the sidebar, or `/customize`:
+
+- **General**: send with Enter or ⌘ Enter, performance (Automatic, Maximum or Light), reasoning, automatic title, Clawd, cursor, reactive wallpaper, notifications and the account.
+- **Background**: your images, GIFs and videos as wallpaper, with fit, darken, blur and video sound.
+- **Colours**: ready-made palettes, accent, text and glass colours, glass opacity and blur, light or dark glass.
+- **Fonts**: interface and code fonts (from the internet or your own files), text size and conversation width.
+- **Sounds**: your own sound for sending, finishing, approval requests, errors, clicks on the wallpaper and opening the app.
+- **Music**: your songs, in order or shuffled, instead of the theme music or along with it.
+- **Icon and name**: the icon and name the app shows.
+
+"Restore everything" goes back to the defaults. Settings and the files you add are kept in `~/Library/Application Support/Claudinho`.
+
+### Clawd
+
+Claude Code's mascot follows what Claude is doing from beside the message field: it thinks, types, calls you and jumps at the end. On the home screen it follows the mouse with its eyes, waves, and sleeps if you stay still. Click it and it jumps and talks; **pick it up** and it swings from the mouse, falls when you let go and walks back to its place. From time to time it comments on the project, shares trivia and app tips, and brings news (one quick web search a day). You can turn this off in Customize > General.
+
+### Keys
+
+| Keys | Action |
+| --- | --- |
+| ⌘ N | New conversation |
+| ⇧ ⌘ N | New window |
+| ⌘ K | Search |
+| ⌘ B | Show or hide the sidebar |
+| ⌘ J | Show or hide the details |
+| ⌥ ↑ / ↓ | Move between your messages |
+| ⌘ / | All the shortcuts |
+| ⇧ ⌘ Space | Bring Claudinho up from anywhere; press again to hide it |
+
+## Structure
+
+- `src/main.js`: the window and the bridge to Claude Code (`query()` from `@anthropic-ai/claude-agent-sdk`), permissions and the theme tools Claude can call.
+- `src/preload.cjs`: the calls the window can make.
+- `src/renderer/`: the interface (`index.html`, `app.css`, `app.js`) and the wallpaper engine (`wallpapers/`).
+- `src/renderer/wallpapers/arte.mjs`: plays the ASCII Magic pieces and imported animations; `magia-indice.js` is generated by `node tools/indice-magia.mjs`.
+- `src/renderer/personalizar.js`: the Customize panel.
+- `src/renderer/extras.js`, `clawd-arte.js`, `clawd.js`, `interface.js`, `os.js`: reasoning, diffs, undo, questions, limits, Clawd, the activity rail, the floating windows and the radial menu.
+- `src/renderer/simulador.js`: opens the interface in an ordinary browser with made-up answers, to work on the visuals without Claude Code.
+- `docs/pesquisa-melhorias.md`: the original author's research on what users ask for (in Portuguese).
+
+The code keeps the original's Portuguese names, so changes are easy to compare with it.
+
+## Tests
+
+- `node tools/teste-sdk.mjs`: one short question through the SDK, to check the login and streaming (uses a little of your plan).
+- `VIVO_LOG=1 VIVO_TESTE="message" npm start`: sends the message on start and logs the events in the terminal (`VIVO_ANEXO=file` attaches a file).
+- `VIVO_JS="expression" VIVO_FOTO=screen.png npm start`: runs code in the window, prints the result and saves a picture of it. `VIVO_TAMANHO=1280x820` sets the window size and `VIVO_METRICAS=1` prints the CPU use.
+- `VIVO_MOTION=file.json`: imports an ASCII Motion animation on start.
+- `VIVO_PASTA=folder`: the project folder for the run. With `VIVO_PASTA` or `VIVO_JS` the app uses a profile of its own (`~/Library/Application Support/Claudinho-teste`, or the name in `VIVO_PERFIL`), so tests leave your settings alone and run with the app open.
+
+## Licence and credits
+
+MIT (see `LICENSE`). Claudinho was created by [Luis Roberto](https://luisrobertoportifolio.com) ([original repository](https://github.com/Lu1sR0/claudinho)); this repository is a macOS port of his work. The library animations come from the [ascii-magic-art](https://www.ascii-magic.com/ascii) package (MIT). The Claude Agent SDK belongs to Anthropic and follows its terms.
+
+Claudinho is an independent fan project. It is not affiliated with or endorsed by Anthropic. Claude, Claude Code and Clawd are trademarks of Anthropic.
