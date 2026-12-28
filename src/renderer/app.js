@@ -841,37 +841,38 @@ function mostra(i) {
 }
 
 // The ASCII Magic pieces, from the generated index, and what the app adds:
-// Portuguese category names, which categories fill the window edge to edge,
+// category names, which categories fill the window edge to edge,
 // and which built-in ambience plays under each.
 const PECAS = new Map((window.MAGIA?.pecas || []).map((p) => [p[0], { slug: p[0], nome: p[1], cat: p[2], nota: p[3], tags: p[4], quadrada: !!p[7] }]));
-const CAT_PT = { landscapes: "Paisagens", screens: "Telas", "live-data": "Dados ao vivo", explainers: "Explicações", lettering: "Letreiros", solids: "Sólidos 3D", cosmos: "Cosmos",
-  "motion-lab": "Física", weather: "Clima e natureza", animals: "Animais", things: "Objetos", algorithms: "Algoritmos", demoscene: "Demoscene", arcade: "Arcade", frames: "Molduras",
-  occasions: "Datas", cities: "Cidades", mascots: "Mascotes", "empty-states": "Estados vazios", retro: "Retrô", science: "Ciência", music: "Música", food: "Comida", india: "Índia" };
+const CAT_PT = { landscapes: "Landscapes", screens: "Screens", "live-data": "Live data", explainers: "Explainers", lettering: "Lettering", solids: "3D solids", cosmos: "Cosmos",
+  "motion-lab": "Physics", weather: "Weather & nature", animals: "Animals", things: "Objects", algorithms: "Algorithms", demoscene: "Demoscene", arcade: "Arcade", frames: "Frames",
+  occasions: "Occasions", cities: "Cities", mascots: "Mascots", "empty-states": "Empty states", retro: "Retro", science: "Science", music: "Music", food: "Food", india: "India" };
 const COBRE = new Set(["landscapes", "cities", "cosmos", "weather", "demoscene", "algorithms", "motion-lab", "india"]);
 const SOM_CAT = { landscapes: "moonlit", cities: "chuva", cosmos: "galaxia", weather: "chuva", animals: "koi", demoscene: "arcade", arcade: "arcade", retro: "arcade", algorithms: "codigo",
   screens: "codigo", "live-data": "codigo", explainers: "clouds", "motion-lab": "aurora", solids: "aurora", music: "sakura", india: "sakura", food: "lareira", occasions: "fireflies", science: "galaxia" };
 const motions = new Map();
+const quadrosTxt = (n) => `${n} ${n === 1 ? "frame" : "frames"}`;
 const claroHex = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); if (!m) return false; const n = parseInt(m[1], 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255 > 0.6; };
 async function infoArte(chave) {
   const k = chave.indexOf(":"), tipo = chave.slice(0, k), id = chave.slice(k + 1);
   if (tipo === "magia") {
     const p = PECAS.get(id); if (!p) return null;
-    return { tipo, slug: id, nome: p.nome, sub: `Biblioteca · ${CAT_PT[p.cat] || p.cat}`, cobre: COBRE.has(p.cat) || p.quadrada, som: SOM_CAT[p.cat] || "clouds", claro: false };
+    return { tipo, slug: id, nome: p.nome, sub: `Library · ${CAT_PT[p.cat] || p.cat}`, cobre: COBRE.has(p.cat) || p.quadrada, som: SOM_CAT[p.cat] || "clouds", claro: false };
   }
   if (tipo === "motion") {
     const anim = motions.get(id) || (await vivo.motionLer(id)); if (!anim) return null;
     motions.set(id, anim);
-    return { tipo, anim, nome: anim.nome, sub: `Sua animação · ${anim.quadros.length} quadros`, som: null, claro: claroHex(anim.fundo) };
+    return { tipo, anim, nome: anim.nome, sub: `Your animation · ${quadrosTxt(anim.quadros.length)}`, som: null, claro: claroHex(anim.fundo) };
   }
   if (tipo === "midia") {
     const m = (await fundosPessoais()).find((x) => x.id === id); if (!m) return null;
     const video = VIDEO.test(m.ext);
-    return { tipo, url: m.url, video, nome: m.nome, sub: `Seu fundo · ${video ? "vídeo" : m.ext === "gif" ? "GIF" : "imagem"}`, som: null, claro: false };
+    return { tipo, url: m.url, video, nome: m.nome, sub: `Your background · ${video ? "video" : m.ext === "gif" ? "GIF" : "image"}`, som: null, claro: false };
   }
   return null;
 }
 // Images, GIFs and videos the person added, on a layer of their own behind
-// the app. Fit, dimming and blur come from the Personalizar panel.
+// the app. Fit, dimming and blur come from the Customize panel.
 const VIDEO = /^(mp4|webm|mov|m4v)$/;
 let cacheFundos = null;
 const fundosPessoais = async (novo) => (!cacheFundos || novo ? (cacheFundos = await vivo.pessoalLista("fundos")) : cacheFundos);
@@ -909,13 +910,13 @@ function marcaExibida() {
   document.querySelectorAll(".tc, .bc").forEach((el) => el.classList.toggle("on", el.dataset.chave === exibida));
 }
 function marcaAplicada() {
-  document.querySelectorAll(".card .btn.aplicar").forEach((b) => { const on = b.dataset.chave === aplicada; b.classList.toggle("feito", on); b.classList.toggle("forte", !on); b.textContent = on ? "Aplicado" : "Aplicar"; });
+  document.querySelectorAll(".card .btn.aplicar").forEach((b) => { const on = b.dataset.chave === aplicada; b.classList.toggle("feito", on); b.classList.toggle("forte", !on); b.textContent = on ? "Applied" : "Apply"; });
 }
 async function aplicaChave(chave) {
   clearTimeout(timerPrevia); banner.classList.remove("on");
-  if (!(await mostraChave(chave))) { nota("Esse fundo não existe mais.", true); return; }
+  if (!(await mostraChave(chave))) { nota("That background no longer exists.", true); return; }
   aplicada = chave; aplicado = chave.includes(":") ? -1 : idx(chave);
-  $("temaNome").textContent = $("temaNome").title = nomeExibido || "Padrão";
+  $("temaNome").textContent = $("temaNome").title = nomeExibido || "Default";
   marcaAplicada();
   try { localStorage.setItem("tema", chave); } catch {}
 }
@@ -925,7 +926,7 @@ async function previaChave(chave) {
   if (!(await mostraChave(chave))) return;
   let n = 5;
   const tick = () => {
-    banner.textContent = `Prévia de ${nomeExibido} · ${n}s · clique em Aplicar para manter`; banner.classList.add("on");
+    banner.textContent = `Previewing ${nomeExibido} · ${n}s · click Apply to keep it`; banner.classList.add("on");
     if (n-- <= 0) { banner.classList.remove("on"); mostraChave(aplicada); return; }
     timerPrevia = setTimeout(tick, 1000);
   };
@@ -938,7 +939,7 @@ function mini(i, w = 160, h = 100) {
   const cv = document.createElement("canvas"), r = Renderer(cv, { cw: 5, ch: 7, ss: 2, dpr: 2, k: Math.min(w, h) / 380 });
   r.resize(w, h); miniaturas.push({ r, i, cv }); return cv;
 }
-// A card in the conversation: a live thumbnail, Aplicar and Prévia.
+// A card in the conversation: a live thumbnail, Apply and Preview.
 function cartaoBase(el, chave, nome, sub, tela) {
   const c = document.createElement("div");
   c.className = "card"; c.append(tela);
@@ -946,12 +947,12 @@ function cartaoBase(el, chave, nome, sub, tela) {
   info.innerHTML = `<b>${esc(nome)}</b><small>${esc(sub)}</small>`;
   const ap = document.createElement("button"), pv = document.createElement("button");
   ap.className = "btn aplicar"; ap.dataset.chave = chave;
-  pv.className = "btn"; pv.textContent = "Prévia";
+  pv.className = "btn"; pv.textContent = "Preview";
   ap.onclick = () => { aplicaChave(chave); Som.clique(somExibido); };
   pv.onclick = () => previaChave(chave);
   info.append(ap, pv); c.append(info); el.append(c); marcaAplicada(); desce();
 }
-function cartao(el, i) { cartaoBase(el, THEMES[i].id, THEMES[i].name, "Tema do Claudinho · ASCII ao vivo", mini(i, 216, 136)); }
+function cartao(el, i) { cartaoBase(el, THEMES[i].id, THEMES[i].name, "Claudinho theme · live ASCII", mini(i, 216, 136)); }
 async function cartaoArte(el, chave) {
   const info = await infoArte(chave);
   if (!info) { el.remove(); return; }
@@ -962,7 +963,7 @@ async function cartaoArte(el, chave) {
 }
 {
   const cards = $("cards"), none = document.createElement("div");
-  none.className = "tc"; none.dataset.chave = ""; none.innerHTML = '<div class="none">∅</div><p>Padrão</p>';
+  none.className = "tc"; none.dataset.chave = ""; none.innerHTML = '<div class="none">∅</div><p>Default</p>';
   none.onclick = () => { aplica(-1); fechaPicker(); };
   cards.append(none);
   THEMES.forEach((th, i) => {
@@ -973,7 +974,7 @@ async function cartaoArte(el, chave) {
   });
 }
 
-// ---- picker: Temas, Biblioteca, Meus ------------------------------------------
+// ---- picker: Themes, Library, Mine ---------------------------------------------
 let abaAtual = "claudinho";
 function abreAba(aba) {
   abaAtual = aba;
@@ -999,7 +1000,7 @@ $("bibN").textContent = PECAS.size;
 {
   const conta = {};
   for (const p of PECAS.values()) conta[p.cat] = (conta[p.cat] || 0) + 1;
-  const chips = [["", "Todas", PECAS.size], ...(window.MAGIA?.cats || []).map(([id]) => [id, CAT_PT[id] || id, conta[id] || 0])];
+  const chips = [["", "All", PECAS.size], ...(window.MAGIA?.cats || []).map(([id]) => [id, CAT_PT[id] || id, conta[id] || 0])];
   $("bibCats").innerHTML = chips.map(([id, nome, n]) => `<button class="cat${id === "" ? " on" : ""}" data-cat="${id}">${esc(nome)} <small>${n}</small></button>`).join("");
   $("bibCats").onclick = (e) => {
     const b = e.target.closest(".cat"); if (!b) return;
@@ -1016,7 +1017,7 @@ function filtraBib() {
   // Pieces whose name or tags carry the words come first.
   const forte = (p) => termos.filter((t) => t.test(`${p.nome} ${p.tags}`.toLowerCase())).length;
   if (termos.length) resultadosBib.sort((a, b) => forte(b) - forte(a));
-  bibGrade.innerHTML = resultadosBib.length ? "" : '<div class="vazio-grade">Nada encontrado. Os nomes estão em inglês: tente <b>sea</b>, <b>cat</b>, <b>rain</b>, <b>space</b>…</div>';
+  bibGrade.innerHTML = resultadosBib.length ? "" : '<div class="vazio-grade">Nothing found. Try <b>sea</b>, <b>cat</b>, <b>rain</b>, <b>space</b>…</div>';
   bibGrade.scrollTop = 0; mostradosBib = 0; maisBib();
 }
 function maisBib() {
@@ -1041,21 +1042,21 @@ function cartaoBib(p) {
   return d;
 }
 
-// "Meus": the person's images, GIFs and videos, then animations from ASCII Motion.
+// "Mine": the person's images, GIFs and videos, then animations from ASCII Motion.
 async function carregaMeus() {
   const [lista, midias] = await Promise.all([vivo.motionLista(), fundosPessoais(true)]), g = $("meusGrade");
   $("meusN").textContent = lista.length + midias.length;
-  g.innerHTML = lista.length || midias.length ? "" : '<div class="vazio-grade">Nada aqui ainda. Adicione uma imagem, um GIF, um vídeo ou uma animação do ASCII Motion.</div>';
+  g.innerHTML = lista.length || midias.length ? "" : '<div class="vazio-grade">Nothing here yet. Add an image, a GIF, a video or an ASCII Motion animation.</div>';
   for (const m of midias) {
     const chave = `midia:${m.id}`, d = document.createElement("div"), video = VIDEO.test(m.ext);
     const prev = document.createElement(video ? "video" : "img"), nome = document.createElement("p"), x = document.createElement("button");
     prev.className = "prev"; prev.src = m.url;
     if (video) { prev.muted = true; prev.loop = true; prev.preload = "metadata"; d.onmouseenter = () => prev.play().catch(() => {}); d.onmouseleave = () => prev.pause(); }
     d.className = "bc" + (exibida === chave ? " on" : ""); d.dataset.chave = chave; d.title = m.nome;
-    nome.textContent = m.nome; x.className = "tira"; x.title = "Apagar"; x.innerHTML = ICONE.lixo;
+    nome.textContent = m.nome; x.className = "tira"; x.title = "Delete"; x.innerHTML = ICONE.lixo;
     x.onclick = async (e) => {
       e.stopPropagation();
-      if (!x.dataset.certeza) { x.dataset.certeza = "1"; x.classList.add("certeza"); x.title = "Clique de novo para apagar"; return; }
+      if (!x.dataset.certeza) { x.dataset.certeza = "1"; x.classList.add("certeza"); x.title = "Click again to delete"; return; }
       if (aplicada === chave) await aplicaChave("");
       await vivo.pessoalApagar("fundos", m.id); carregaMeus();
     };
@@ -1064,11 +1065,11 @@ async function carregaMeus() {
   }
   for (const m of lista) {
     const chave = `motion:${m.id}`, d = document.createElement("div"), cv = document.createElement("canvas"), nome = document.createElement("p"), x = document.createElement("button");
-    d.className = "bc" + (exibida === chave ? " on" : ""); d.dataset.chave = chave; d.title = `${m.nome} · ${m.quadros} quadros`;
-    nome.textContent = m.nome; x.className = "tira"; x.title = "Apagar"; x.innerHTML = ICONE.lixo;
+    d.className = "bc" + (exibida === chave ? " on" : ""); d.dataset.chave = chave; d.title = `${m.nome} · ${quadrosTxt(m.quadros)}`;
+    nome.textContent = m.nome; x.className = "tira"; x.title = "Delete"; x.innerHTML = ICONE.lixo;
     x.onclick = async (e) => {
       e.stopPropagation();
-      if (!x.dataset.certeza) { x.dataset.certeza = "1"; x.classList.add("certeza"); x.title = "Clique de novo para apagar"; return; }
+      if (!x.dataset.certeza) { x.dataset.certeza = "1"; x.classList.add("certeza"); x.title = "Click again to delete"; return; }
       await vivo.motionApagar(m.id); motions.delete(m.id);
       if (aplicada === chave) aplicaChave(""); carregaMeus();
     };
@@ -1082,7 +1083,7 @@ async function importaMotion(caminho) {
   const r = await vivo.motionImportar(caminho || undefined);
   if (!r) return;
   if (r.erro) { nota(r.erro, true); return; }
-  nota(`“${r.nome}” importada · ${r.quadros} quadros`);
+  nota(`“${r.nome}” imported · ${quadrosTxt(r.quadros)}`);
   abrePicker("meus"); await carregaMeus(); aplicaChave(`motion:${r.id}`);
 }
 $("importar").onclick = () => importaMotion();
@@ -1091,7 +1092,7 @@ async function adicionaFundos(caminhos) {
   if (r.erro) nota(r.erro, true);
   if (!r.itens?.length) return;
   abrePicker("meus"); await carregaMeus(); aplicaChave(`midia:${r.itens[r.itens.length - 1].id}`);
-  nota(r.itens.length > 1 ? `${r.itens.length} fundos adicionados` : `“${r.itens[0].nome}” virou o fundo`);
+  nota(r.itens.length > 1 ? `${r.itens.length} backgrounds added` : `“${r.itens[0].nome}” is now the background`);
 }
 $("addFundo").onclick = () => adicionaFundos();
 picker.addEventListener("click", (e) => { const a = e.target.closest("a[href]"); if (a) { e.preventDefault(); vivo.link(a.href); } });
@@ -1102,7 +1103,7 @@ const somVol = $("somVol"), somPop = $("somPop");
 function mostraSom() {
   document.body.classList.toggle("som-on", Som.ligado);
   $("somChave").setAttribute("aria-checked", Som.ligado ? "true" : "false");
-  $("somDesc").textContent = !Som.ligado ? "Desligado" : !exibida ? "Ligado · escolha um tema" : somExibido ? `Tocando · ${nomeExibido}` : `${nomeExibido} não tem som`;
+  $("somDesc").textContent = !Som.ligado ? "Off" : !exibida ? "On · pick a theme" : somExibido ? `Playing · ${nomeExibido}` : `${nomeExibido} has no sound`;
   $("somPct").textContent = Math.round(+somVol.value * 100) + "%";
 }
 $("somBtn").onclick = (e) => { e.stopPropagation(); somPop.classList.toggle("on"); mostraSom(); };
@@ -1175,20 +1176,20 @@ async function abreCreditos() {
   for (const p of PECAS.values()) (porCat[p.cat] ||= []).push(p.nome);
   const categorias = (window.MAGIA?.cats || []).map(([id]) => `<details><summary>${esc(CAT_PT[id] || id)} <small>${(porCat[id] || []).length}</small></summary><p>${(porCat[id] || []).sort().map(esc).join(" · ")}</p></details>`).join("");
   creditosCaixa.innerHTML = `
-    <div class="cred-topo"><span class="marca">${$("side").querySelector(".marca-svg").outerHTML}<b>Claudinho</b></span><button class="icone" id="fechaCreditos" title="Fechar (Esc)">${ICONE.erro}</button></div>
-    <p class="cred-autor">Feito por ${link("https://luisrobertoportifolio.com", "Luis Roberto")}</p>
-    <section><h3>A ideia</h3>
-      <p>Inspirado no conceito <i>“theme for Claude Code but every wallpaper is alive”</i>, de Marko Vineli, ${link("https://x.com/handsher_NGU/status/2115618341675319417", "visto no X")}. O Claudinho conversa com o Claude Code pelo SDK oficial de agentes da Anthropic.</p></section>
-    <section><h3>Temas animados <small>${THEMES.length}</small></h3>
+    <div class="cred-topo"><span class="marca">${$("side").querySelector(".marca-svg").outerHTML}<b>Claudinho</b></span><button class="icone" id="fechaCreditos" title="Close (Esc)">${ICONE.erro}</button></div>
+    <p class="cred-autor">Made by ${link("https://luisrobertoportifolio.com", "Luis Roberto")}</p>
+    <section><h3>The idea</h3>
+      <p>Inspired by the concept <i>“theme for Claude Code but every wallpaper is alive”</i> by Marko Vineli, ${link("https://x.com/handsher_NGU/status/2115618341675319417", "seen on X")}. Claudinho talks to Claude Code through Anthropic’s official agent SDK.</p></section>
+    <section><h3>Animated themes <small>${THEMES.length}</small></h3>
       <p>${THEMES.map((t) => esc(t.name)).join(" · ")}</p>
-      <p class="fraco">Desenhados para o Claudinho: motor de mosaico ASCII, interações e música gerada no próprio app. A Honu Lagoon e os temas de água seguem a linguagem visual do vídeo de Marko Vineli. A Galáxia Distante é arte original, sem marcas de terceiros.</p></section>
-    <section><h3>Biblioteca ASCII Magic <small>${PECAS.size}</small></h3>
-      <p>Animações de ${link("https://www.ascii-magic.com/ascii", "ASCII Magic")} (© 2026 ASCII Magic), licença MIT. <b>Ocean Sunset</b> é baseada numa foto de César Couto e <b>Starry Ridge</b> numa foto de Vincentiu Solomon, ambas sob a ${link("https://unsplash.com/license", "Licença Unsplash")}.</p>
+      <p class="fraco">Designed for Claudinho: ASCII mosaic engine, interactions and music generated in the app itself. Honu Lagoon and the water themes follow the visual language of Marko Vineli’s video. Distant Galaxy is original art, with no third-party trademarks.</p></section>
+    <section><h3>ASCII Magic library <small>${PECAS.size}</small></h3>
+      <p>Animations by ${link("https://www.ascii-magic.com/ascii", "ASCII Magic")} (© 2026 ASCII Magic), MIT license. <b>Ocean Sunset</b> is based on a photo by César Couto and <b>Starry Ridge</b> on a photo by Vincentiu Solomon, both under the ${link("https://unsplash.com/license", "Unsplash License")}.</p>
       ${categorias}</section>
-    <section><h3>Suas animações <small>${meus.length}</small></h3>
-      <p>${meus.length ? meus.map((m) => esc(m.nome)).join(" · ") + ". " : "Nenhuma ainda. "}Feitas por você no ${link("https://www.ascii-motion.com", "ASCII Motion")}, editor de animações ASCII de Cameron Foxly (código aberto, MIT).</p></section>
-    <section><h3>Por baixo</h3>
-      <p>${link("https://github.com/anthropics/claude-agent-sdk-typescript", "Claude Agent SDK")} (Anthropic) · ${link("https://www.electronjs.org", "Electron")} (MIT) · ${link("https://marked.js.org", "marked")} (MIT) · ${link("https://zod.dev", "Zod")} (MIT) · fontes ${link("https://rsms.me/inter/", "Inter")} e ${link("https://vercel.com/font", "Geist Mono")} (SIL Open Font License).</p></section>`;
+    <section><h3>Your animations <small>${meus.length}</small></h3>
+      <p>${meus.length ? meus.map((m) => esc(m.nome)).join(" · ") + ". " : "None yet. "}Made by you in ${link("https://www.ascii-motion.com", "ASCII Motion")}, the ASCII animation editor by Cameron Foxly (open source, MIT).</p></section>
+    <section><h3>Under the hood</h3>
+      <p>${link("https://github.com/anthropics/claude-agent-sdk-typescript", "Claude Agent SDK")} (Anthropic) · ${link("https://www.electronjs.org", "Electron")} (MIT) · ${link("https://marked.js.org", "marked")} (MIT) · ${link("https://zod.dev", "Zod")} (MIT) · fonts ${link("https://rsms.me/inter/", "Inter")} and ${link("https://vercel.com/font", "Geist Mono")} (SIL Open Font License).</p></section>`;
   creditosCaixa.querySelector("#fechaCreditos").onclick = fechaCreditos;
   creditos.classList.add("on");
 }
@@ -1205,7 +1206,7 @@ creditos.addEventListener("click", (e) => {
 const fila = [];
 function desenhaFila() {
   const el = $("fila");
-  el.innerHTML = fila.map((f, i) => `<div class="na-fila"><span class="rot">Na fila</span><span class="txt">${esc(f.t || f.junto.map((x) => x.nome).join(", "))}</span><button class="icone" data-i="${i}" title="Tirar da fila">${ICONE.erro}</button></div>`).join("");
+  el.innerHTML = fila.map((f, i) => `<div class="na-fila"><span class="rot">Queued</span><span class="txt">${esc(f.t || f.junto.map((x) => x.nome).join(", "))}</span><button class="icone" data-i="${i}" title="Remove from queue">${ICONE.erro}</button></div>`).join("");
   el.querySelectorAll("button").forEach((b) => (b.onclick = () => { fila.splice(+b.dataset.i, 1); desenhaFila(); }));
 }
 async function proximaDaFila() {
@@ -1224,7 +1225,7 @@ async function proximaDaFila() {
 function mostraPlano(todos) {
   if (!Array.isArray(todos) || !todos.length) return escondePlano();
   const feitas = todos.filter((t) => t.status === "completed").length, el = $("plano");
-  el.innerHTML = `<button class="plano-topo" title="Mostrar ou esconder"><b>Plano</b><span class="plano-barra"><i style="width:${(feitas / todos.length) * 100}%"></i></span><small>${feitas}/${todos.length}</small></button>`
+  el.innerHTML = `<button class="plano-topo" title="Show or hide"><b>Plan</b><span class="plano-barra"><i style="width:${(feitas / todos.length) * 100}%"></i></span><small>${feitas}/${todos.length}</small></button>`
     + `<ol>${todos.map((t) => `<li class="${["pending", "in_progress", "completed"].includes(t.status) ? t.status : ""}">${esc(t.status === "in_progress" && t.activeForm ? t.activeForm : t.content)}</li>`).join("")}</ol>`;
   el.querySelector(".plano-topo").onclick = () => el.classList.toggle("fechado");
   el.classList.add("on");
@@ -1233,13 +1234,13 @@ function escondePlano() { $("plano").classList.remove("on"); }
 
 // ---- context meter ---------------------------------------------------------------------
 // How full the conversation's context is after the last turn, and what it wrote.
-const milhar = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(".", ",") + " mil" : String(n));
+const milhar = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1)+ "k" : String(n));
 function mostraUso({ contexto, janela, saida }) {
   const el = $("medidor"), p = Math.min(100, Math.round((contexto / janela) * 100));
   el.hidden = false; el.classList.toggle("alto", p >= 80);
   el.querySelector("b").style.width = p + "%";
   el.querySelector("span").textContent = `${p}%`;
-  el.title = `Contexto: ${milhar(contexto)} de ${milhar(janela)} tokens (${p}%).\nÚltima resposta: ${milhar(saida)} tokens escritos.${p >= 80 ? "\nEstá enchendo: /compact resume a conversa." : ""}`;
+  el.title = `Context: ${milhar(contexto)} of ${milhar(janela)} tokens (${p}%).\nLast reply: ${milhar(saida)} tokens written.${p >= 80 ? "\nIt’s filling up: /compact summarizes the conversation." : ""}`;
 }
 
 // ---- jump between your messages -----------------------------------------------------
@@ -1264,9 +1265,9 @@ function avisaSistema(titulo, corpo) {
 
 // ---- shortcuts ---------------------------------------------------------------------------
 function abreAtalhos() {
-  const A = [["Enter", "Enviar (com o Claude trabalhando, entra na fila)"], ["Shift + Enter", "Nova linha"], ["/", "Comandos do app e do Claude Code"], ["Ctrl + N", "Nova conversa"], ["Ctrl + Shift + N", "Nova janela"], ["Ctrl + K", "Buscar nas conversas"],
-    ["Ctrl + B", "Mostrar ou esconder a barra lateral"], ["Ctrl + J", "Mostrar ou esconder os detalhes"], ["Alt + ↑ / ↓", "Pular entre as suas mensagens"], ["Ctrl + V", "Colar imagem como anexo"], ["Esc", "Fechar menus e painéis"], ["Ctrl + /", "Esta lista"], ["Ctrl + Shift + Espaço", "Mostrar o Claudinho de qualquer lugar"]];
-  creditosCaixa.innerHTML = `<div class="cred-topo"><span class="marca"><b>Atalhos</b></span><button class="icone" id="fechaCreditos" title="Fechar (Esc)">${ICONE.erro}</button></div>
+  const A = [["Enter", "Send (joins the queue while Claude is working)"], ["⇧ Enter", "New line"], ["/", "App and Claude Code commands"], ["⌘ N", "New conversation"], ["⇧ ⌘ N", "New window"], ["⌘ K", "Search conversations"],
+    ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide details"], ["⌥ ↑ / ↓", "Jump between your messages"], ["⌘ V", "Paste an image as an attachment"], ["Esc", "Close menus and panels"], ["⌘ /", "This list"], ["⇧ ⌘ Space", "Show Claudinho from anywhere"]];
+  creditosCaixa.innerHTML = `<div class="cred-topo"><span class="marca"><b>Shortcuts</b></span><button class="icone" id="fechaCreditos" title="Close (Esc)">${ICONE.erro}</button></div>
     <section class="atalhos">${A.map(([k, d]) => `<div><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join("")}</section>`;
   creditosCaixa.querySelector("#fechaCreditos").onclick = fechaCreditos;
   creditos.classList.add("on");
@@ -1289,7 +1290,7 @@ $("atalhosBtn").onclick = abreAtalhos;
   if (sessao || e.janelas > 1) {
     $("intro").remove(); document.body.classList.remove("entrando");
     await carregaSessoes();
-    if (sessao) await abreSessao(sessao, sessoes.find((x) => x.id === sessao)?.titulo || "Conversa");
+    if (sessao) await abreSessao(sessao, sessoes.find((x) => x.id === sessao)?.titulo || "Conversation");
     entrada.focus();
   } else {
     carregaSessoes();
