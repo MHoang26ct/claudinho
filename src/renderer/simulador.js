@@ -94,7 +94,7 @@ if (!window.vivo) {
     pessoalLista: async () => [],
     pessoalImportar: async () => ({ itens: [] }),
     pessoalApagar: async () => true,
-    conta: async () => ({ entrar: "login", temChave: false, claude: "/Users/you/.local/bin/claude", cifra: true }),
+    conta: async () => ({ entrar: "login", temChave: false, claude: "/Users/you/.local/bin/claude" }),
     contaSalvar: async (d) => ({ ...(d.entrar ? { entrar: d.entrar } : {}), ...("chave" in d ? { temChave: !!d.chave } : {}) }),
     novidades: async () => [],
     responder: async () => { emite({ tipo: "fim", ok: true }); emite({ tipo: "parado" }); },

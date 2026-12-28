@@ -148,6 +148,50 @@ await step("Các tab của Tùy chỉnh", async () => {
   for (let i = 0; i < tabs; i++) { await js(`[...document.querySelectorAll("#personalCaixa button")].filter((b) => b.dataset.aba || b.dataset.tab)[${i}].click()`); await sleep(350); await scan(`tùy chỉnh ${i + 1}`); }
   await js("fechaPersonal()"); return [tabs >= 5 && exceptions.length === before, exceptions.slice(before)[0] || `${tabs} tab`];
 });
+// Các lỗi từng lọt, xem LESSONS.md
+await step("Cuộc trò chuyện đã bị nén vẫn hiện đủ từ đầu", async () => {
+  const sessionId = "44444444-4444-4444-8444-444444444444", cwd = fs.realpathSync(path.join(work, "project")), id = (i) => `55555555-5555-4555-8555-00000000000${i}`;
+  const user = (content) => ({ type: "user", message: { role: "user", content } }), claude = (i, text) => ({ type: "assistant", message: { id: "msg_c" + i, type: "message", role: "assistant", model: "claude-gia", content: [{ type: "text", text }] } });
+  const lines = [
+    user("<command-message>batch</command-message>\n<command-name>/batch</command-name>\n<command-args>before the cut</command-args>"),
+    claude(1, "early answer"),
+    { type: "system", subtype: "compact_boundary", content: "Conversation compacted", parentUuid: null, logicalParentUuid: id(1), compactMetadata: { trigger: "auto", preTokens: 1 } },
+    { ...user("summary written for Claude"), isCompactSummary: true },
+    { type: "attachment", attachment: { type: "queued_command", commandMode: "prompt", prompt: "sent while busy", source_uuid: id(9) } },
+    claude(5, "late answer"),
+  ].map((l, i) => S({ parentUuid: i ? id(i - 1) : null, isSidechain: false, userType: "external", cwd, sessionId, version: "2.1.999", uuid: id(i), timestamp: new Date(Date.now() + i * 1000).toISOString(), ...l }));
+  fs.writeFileSync(path.join(work, "claude/projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), sessionId + ".jsonl"), lines.join("\n") + "\n");
+  await js(`abreSessao(${S(sessionId)}, "compacted")`); await until(async () => (await text("#col"))?.includes("late answer"));
+  const got = await js(`[...document.querySelectorAll("#col .msg")].map((e) => e.querySelector(".corpo")?.innerText.trim() || e.innerText.trim())`);
+  const want = ["/batch before the cut", "early answer", "sent while busy", "late answer"], at = want.map((w) => got.findIndex((g) => g.includes(w)));
+  return [at.every((x, i) => x >= 0 && (!i || x > at[i - 1])) && !got.some((g) => g.includes("summary written")), got];
+});
+await step("Kính sáng hay tối đổi cả màu kính, và bong bóng tin làm mờ được hình nền", async () => {
+  const got = await js(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), e = document.getElementById("composer"), before = VIS.cores, out = {};
+    aplica(THEMES.findIndex((t) => !t.light)); e.style.transition = "none";
+    for (const modo of ["claro", "escuro"]) {
+      VIS.cores = { ...PALETAS[0][1], modo }; await aplicaVisual(); await wait(100);
+      const c = getComputedStyle(e).backgroundColor, [r, g, b] = c.match(/[\\d.]+/g).map((x) => x * (c.startsWith("color(") ? 255 : 1));
+      out[modo] = Math.round(r * 0.299 + g * 0.587 + b * 0.114);
+    }
+    VIS.cores = before; e.style.transition = ""; await aplicaVisual(); await wait(500);
+    // hoạt ảnh còn hiệu lực trên .msg thì backdrop-filter bên trong không thấy hình nền
+    out.hoạt_ảnh_còn_giữ = [...document.querySelectorAll("#col .msg")].flatMap((m) => m.getAnimations()).length;
+    return out;
+  })()`);
+  return [got.claro > 140 && got.escuro < 115 && got.hoạt_ảnh_còn_giữ === 0, got];
+});
+await step("Thông báo nằm trên bảng Tùy chỉnh, nút gửi không lòi ra ở cửa sổ nhỏ nhất", async () => {
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 940, height: 620, deviceScaleFactor: 0, mobile: false });
+  try {
+    await js("alternaInfo(true)"); await sleep(700);
+    const r = await js(`(() => { const m = document.getElementById("modo"), before = m.value; m.value = "acceptEdits"; atualizaEscolhas(); const k = document.getElementById("medidor"); k.hidden = false; const c = document.getElementById("composer").getBoundingClientRect().right, b = document.getElementById("enviar").getBoundingClientRect().right; m.value = before; atualizaEscolhas(); return Math.round(c - b); })()`);
+    await js(`(async () => { await abrePersonal(); nota("on top"); })()`); await sleep(500);
+    const top = await js(`(() => { const b = document.getElementById("banner").getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.id; })()`);
+    return [r > 0 && top === "banner", { nút_gửi_cách_mép: r, trên_cùng: top }];
+  } finally { await js("fechaPersonal(); alternaInfo(false)"); await cdp("Emulation.clearDeviceMetricsOverride"); }
+});
 await step("Không còn tiếng Bồ Đào Nha trên màn hình", async () => [leftovers.size === 0, leftovers.size ? [...leftovers.values()].slice(0, 15) : "sạch"]);
 await step("App không ghi lỗi nào", async () => {
   // Font tải từ Google: mất mạng không phải lỗi của app

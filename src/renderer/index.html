@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Inter:wght@400;450;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="app.css" />
 <link rel="stylesheet" href="navegador.css" />
+<link rel="stylesheet" href="vidro.css" />
 </head>
 <body class="entrando">
 <canvas class="bg" id="bg"></canvas>
@@ -60,7 +61,6 @@
   </header>
 
   <main>
-    <div class="banner glass" id="banner"></div>
     <div class="scroll" id="scroll"><div class="col" id="col"></div></div>
     <button class="ir-fim" id="irFim" title="Go to the end"><svg viewBox="0 0 24 24"><path d="M12 5v13m-5-5 5 5 5-5"/></svg></button>
     <div class="dock">
@@ -129,6 +129,7 @@
 <div class="menu glass" id="menu"></div>
 <div class="personal" id="personal" role="dialog" aria-label="Customize"><div class="personal-caixa" id="personalCaixa"></div></div>
 <div class="creditos" id="creditos" role="dialog" aria-label="Credits"><div class="creditos-caixa" id="creditosCaixa"></div></div>
+<div class="banner glass" id="banner" role="status"></div>
 <div class="soltar" id="soltar"><div><svg viewBox="0 0 24 24"><path d="M12 15V4m-4.5 4.5L12 4l4.5 4.5"/><path d="M4.5 14.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg><b>Drop to attach</b><span>Images go straight to Claude; it opens other files by their path.</span></div></div>
 
 <script src="../../node_modules/marked/lib/marked.umd.js"></script>
@@ -143,6 +144,7 @@
 <script src="simulador.js"></script>
 <script src="intro.js"></script>
 <script src="app.js"></script>
+<script src="vidro.js"></script>
 <script src="personalizar.js"></script>
 <script src="extras.js"></script>
 <script src="clawd.js"></script>

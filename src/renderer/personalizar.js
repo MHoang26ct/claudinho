@@ -11,10 +11,16 @@ const PADRAO = {
   fontes: { ui: "Inter", mono: "Geist Mono", tamanho: 14, largura: 740 },
   sons: {}, volumeSons: 0.7,
   musica: { ligada: false, substitui: true, aleatoria: false, volume: 0.5 },
+  vidros: VIDRO_PADRAO,
   geral: { enviar: "enter", raciocinio: true, titulo: true, reage: true, notificacoes: true, clawd: true, clawdFala: true, novidades: true, cursor: true, desempenho: "auto" },
 };
 const pega = (k) => k.split(".").reduce((o, p) => (o == null ? undefined : o[p]), VIS) ?? k.split(".").reduce((o, p) => (o == null ? undefined : o[p]), PADRAO);
 const poe = (k, v) => { const ps = k.split("."), ult = ps.pop(); let o = VIS; for (const p of ps) o = o[p] ??= {}; o[ult] = v; };
+// What a control in the panel reads and writes. "vidros.todas.x" is x in every
+// part of the glass at once: "" when the parts differ.
+const daParte = (k) => { const [a, parte, x] = k.split("."); return a !== "vidros" || parte !== "todas" ? [k] : Object.keys(VIDRO_PARTES).map((p) => `vidros.${p}.${x}`); };
+const lePainel = (k) => { const vs = daParte(k).map(pega); return typeof vs[0] === "number" || vs.every((v) => v === vs[0]) ? vs[0] : ""; };
+const gravaPainel = (k, v) => daParte(k).forEach((x) => poe(x, v));
 let timerSalva = null;
 const salva = () => { clearTimeout(timerSalva); timerSalva = setTimeout(() => vivo.visualSalvar(VIS), 250); };
 
@@ -86,14 +92,9 @@ async function aplicaVisual() {
   if (c.texto) { corpo.setProperty("--ui", c.texto); corpo.setProperty("--ui-2", `color-mix(in srgb, ${c.texto} 78%, transparent)`); corpo.setProperty("--ui-dim", `color-mix(in srgb, ${c.texto} 56%, transparent)`); }
   else ["--ui", "--ui-2", "--ui-dim"].forEach((v) => corpo.removeProperty(v));
   aplicaCursor(pega("geral.cursor") && c.acento);
-  const mexeuVidro = VIS.cores && ("vidro" in VIS.cores || "opacidade" in VIS.cores);
-  if (mexeuVidro) {
-    corpo.setProperty("--vidro", rgba(c.vidro, c.opacidade)); corpo.setProperty("--panel", rgba(c.vidro, c.opacidade + 0.03));
-    corpo.setProperty("--card", rgba(c.vidro, c.opacidade + 0.06)); corpo.setProperty("--composer", rgba(c.vidro, c.opacidade + 0.1));
-  } else ["--vidro", "--panel", "--card", "--composer"].forEach((v) => corpo.removeProperty(v));
   if (VIS.cores && "desfoque" in VIS.cores) corpo.setProperty("--blur", c.desfoque + "px"); else corpo.removeProperty("--blur");
-  forcaModo();
   aplicaDesempenho(pega("geral.desempenho"));
+  forcaModo();
   // background layer
   const f = { ...PADRAO.fundo, ...VIS.fundo }, camada = $("midia").style;
   camada.setProperty("--ajuste", f.ajuste); camada.setProperty("--esc", f.escurecer); camada.setProperty("--desf", f.desfoque + "px");
@@ -140,11 +141,22 @@ function aplicaDesempenho(modo) {
   document.body.classList.toggle("leve", modo === "leve"); document.body.classList.toggle("maximo", modo === "maximo");
   if (!antes || antes.modo !== modo) window.mudouDesempenho?.(antes);
 }
-// Light or dark glass: automatic follows the background; the person can fix it.
+// Light or dark glass: automatic follows the background, or a light glass
+// colour the person picked; they can also fix it. The glass takes that shade
+// whatever its colour: the palettes are all dark, so on light glass only
+// their hue is left (and a light colour goes dark the same way).
+const luz = (hex) => (parseInt(hex.slice(1, 3), 16) * 0.299 + parseInt(hex.slice(3, 5), 16) * 0.587 + parseInt(hex.slice(5, 7), 16) * 0.114) / 255;
+const escurece = (hex, k) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, "0")).join("");
 function forcaModo() {
-  const modo = VIS.cores?.modo || "auto";
-  const claro = modo === "auto" ? document.body.dataset.claro === "1" : modo === "claro";
-  document.body.classList.toggle("light", claro && document.body.classList.contains("themed"));
+  const c = { ...PADRAO.cores, ...VIS.cores }, claraMesmo = luz(c.vidro) > 0.5;
+  const claro = document.body.classList.contains("themed") && (c.modo === "auto" ? document.body.dataset.claro === "1" || claraMesmo : c.modo === "claro");
+  document.body.classList.toggle("light", claro);
+  const tom = claro === claraMesmo ? c.vidro : claro ? clareia(c.vidro, 0.88) : escurece(c.vidro, 0.86);
+  if (VIS.cores && ("vidro" in VIS.cores || "opacidade" in VIS.cores)) {
+    corpo.setProperty("--vidro", rgba(tom, c.opacidade)); corpo.setProperty("--panel", rgba(tom, c.opacidade + 0.03));
+    corpo.setProperty("--card", rgba(tom, c.opacidade + 0.06)); corpo.setProperty("--composer", rgba(tom, c.opacidade + 0.1));
+  } else ["--vidro", "--panel", "--card", "--composer"].forEach((v) => corpo.removeProperty(v));
+  vidros.aplica(VIS.vidros, { tom, claro, acento: hexDe(c.acento) });
 }
 
 // ---- sounds for events ------------------------------------------------------------------
@@ -210,6 +222,24 @@ const chaveT = (k, rot, desc = "") => `<div class="pz-linha"><span>${rot}${desc 
 const cor = (k, rot) => `<label class="pz-linha"><span>${rot}</span><input type="color" data-k="${k}" /></label>`;
 const FMT = { pct, px: (v) => v + "px", n: (v) => v };
 
+// The look of the glass, one part of the window at a time (see vidro.js)
+let parteVidro = "todas";
+const opcoesDe = (o) => Object.entries(o).map(([v, [n]]) => `<option value="${v}">${n}</option>`).join("");
+function painelVidro() {
+  const k = `vidros.${parteVidro}.`, estilo = lePainel(k + "estilo"), liquido = !estilo || estilo.startsWith("liquido");
+  const falta = !document.body.classList.contains("themed") ? "The glass shows over a wallpaper: choose one in Themes to see it." : pega("geral.desempenho") === "leve" ? "Performance is set to Light, which turns the glass off." : "";
+  return `<h3 class="pz-sub">Liquid Glass</h3><p class="pz-desc">Bends the wallpaper at the edges, like real glass. Each part of the window keeps its own look.${falta ? ` <b>${falta}</b>` : ""}</p>
+      <label class="pz-linha"><span>Part</span><select data-parte><option value="todas">All parts</option>${Object.entries(VIDRO_PARTES).map(([v, [n]]) => `<option value="${v}"${v === parteVidro ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+      <div class="vd-previa" aria-hidden="true"><i></i><i></i><i></i><div class="vd-amostra"><b>Preview</b><span>Text over this glass</span></div></div>
+      <label class="pz-linha"><span>Style</span><select data-k="${k}estilo">${estilo ? "" : '<option value="" hidden>Mixed</option>'}${opcoesDe(VIDRO_ESTILOS)}</select></label>
+      ${estilo === "padrao" ? "" : `${liquido ? deslizante(k + "refracao", "Refraction", 0, 1, 0.05, "pct") : ""}
+      ${segmentos(k + "mostra", "Show the glass", [["sempre", "Always"], ["ativa", "In the active window"], ["nunca", "Never"]])}
+      <label class="pz-linha"><span>Tint</span><select data-k="${k}tinta">${lePainel(k + "tinta") ? "" : '<option value="" hidden>Mixed</option>'}${opcoesDe(VIDRO_TINTAS)}</select></label>
+      ${lePainel(k + "tinta") === "nenhuma" ? "" : `${deslizante(k + "forca", "Tint opacity", 0, 1, 0.01, "pct")}
+      ${segmentos(k + "mistura", "Tint blending", [["normal", "Normal"], ["multiplica", "Multiply"]])}`}
+      <div class="pz-acoes"><button class="btn" data-acao="resetVidro">${parteVidro === "todas" ? "Reset all parts" : "Reset this part"}</button></div>`}`;
+}
+
 async function desenhaAba() {
   const corpoP = caixaP.querySelector(".pz-corpo");
   caixaP.querySelectorAll(".pz-nav button").forEach((b) => b.classList.toggle("on", b.dataset.aba === abaP));
@@ -243,11 +273,14 @@ async function desenhaAba() {
   } else if (abaP === "cores") {
     h = `<h3>Colors</h3><p class="pz-desc">Accent, text and the glass of the panels. Changes show right away.</p>
       <div class="pz-paletas">${PALETAS.map(([n, p]) => `<button data-paleta="${n}" title="${n}"><i style="background:${p.vidro}"><b style="background:${p.acento}"></b></i><span>${n}</span></button>`).join("")}</div>
-      ${cor("cores.acento", "Accent")}${cor("cores.texto", "Text")}${cor("cores.vidro", "Glass")}
+      ${cor("cores.acento", "Accent")}${cor("cores.texto", "Text")}
+      <h3 class="pz-sub">Glass</h3>
+      ${cor("cores.vidro", "Glass color")}
       ${deslizante("cores.opacidade", "Glass opacity", 0.1, 0.95, 0.01, "pct")}
       ${deslizante("cores.desfoque", "Glass blur", 0, 30, 1, "px")}
       ${segmentos("cores.modo", "Light or dark glass", [["auto", "Automatic"], ["escuro", "Dark"], ["claro", "Light"]])}
-      <div class="pz-acoes"><button class="btn" data-acao="resetCores">Restore colors</button></div>`;
+      ${painelVidro()}
+      <div class="pz-acoes vd-fim"><button class="btn" data-acao="resetCores">Restore colors and glass</button></div>`;
   } else if (abaP === "fontes") {
     const arquivos = await vivo.pessoalLista("fontes");
     const opcoes = (lista, atual) => lista.map(([n, css]) => `<option value="${esc(n)}" style='font-family: ${css}'${n === atual ? " selected" : ""}>${esc(n)}</option>`).join("") + arquivos.map((a) => `<option value="arquivo:${esc(a.id)}"${"arquivo:" + a.id === atual ? " selected" : ""}>${esc(a.nome)} (yours)</option>`).join("");
@@ -284,6 +317,7 @@ async function desenhaAba() {
   }
   corpoP.innerHTML = h;
   ligaControles(corpoP);
+  if (abaP === "cores") { vidros.mostraPrevia(parteVidro); forcaModo(); }
   if (abaP === "geral") ligaConta(corpoP);
 }
 // Sign-in: Claude Code's own login, or an API key kept encrypted by the macOS Keychain
@@ -308,27 +342,28 @@ async function ligaConta(r) {
 function ligaControles(r) {
   r.querySelectorAll("input[type=range][data-k]").forEach((el) => {
     const out = el.parentElement.querySelector("output"), mostra = () => (out.textContent = FMT[out.dataset.fmt](+el.value));
-    el.value = pega(el.dataset.k); mostra();
-    el.oninput = () => { poe(el.dataset.k, +el.value); mostra(); aplicaVisual(); salva(); };
+    el.value = lePainel(el.dataset.k); mostra();
+    el.oninput = () => { gravaPainel(el.dataset.k, +el.value); mostra(); aplicaVisual(); salva(); };
   });
   r.querySelectorAll("input[type=color][data-k]").forEach((el) => {
-    el.value = pega(el.dataset.k) || (el.dataset.k === "cores.texto" ? "#ecebe7" : "#000000");
-    el.oninput = () => { poe(el.dataset.k, el.value); aplicaVisual(); salva(); };
+    el.value = lePainel(el.dataset.k) || (el.dataset.k === "cores.texto" ? "#ecebe7" : "#000000");
+    el.oninput = () => { gravaPainel(el.dataset.k, el.value); aplicaVisual(); salva(); };
   });
-  r.querySelectorAll("input[type=text][data-k]").forEach((el) => { el.value = pega(el.dataset.k) || ""; el.oninput = () => { poe(el.dataset.k, el.value); aplicaVisual(); salva(); }; });
+  r.querySelectorAll("input[type=text][data-k]").forEach((el) => { el.value = lePainel(el.dataset.k) || ""; el.oninput = () => { gravaPainel(el.dataset.k, el.value); aplicaVisual(); salva(); }; });
   r.querySelectorAll("select[data-k]").forEach((el) => {
-    el.value = pega(el.dataset.k); el.onchange = () => { poe(el.dataset.k, el.value); aplicaVisual(); salva(); };
+    el.value = lePainel(el.dataset.k); el.onchange = () => { gravaPainel(el.dataset.k, el.value); aplicaVisual(); salva(); if (el.dataset.k.startsWith("vidros.")) desenhaAba(); };
     // the font menus show each option in its own face: fetch them the first time the menu opens
     if (el.dataset.k.startsWith("fontes.")) el.addEventListener("pointerdown", () => [...FONTES_UI, ...FONTES_MONO].forEach(([n]) => carregaGoogle(n)), { once: true });
   });
   r.querySelectorAll(".pz-seg[data-k]").forEach((el) => {
-    const marca = () => el.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === String(pega(el.dataset.k))));
-    marca(); el.querySelectorAll("button").forEach((b) => (b.onclick = () => { poe(el.dataset.k, b.dataset.v); marca(); aplicaVisual(); salva(); }));
+    const marca = () => el.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === String(lePainel(el.dataset.k))));
+    marca(); el.querySelectorAll("button").forEach((b) => (b.onclick = () => { gravaPainel(el.dataset.k, b.dataset.v); marca(); aplicaVisual(); salva(); }));
   });
   r.querySelectorAll(".chave[data-k]").forEach((el) => {
-    const marca = () => el.setAttribute("aria-checked", pega(el.dataset.k) ? "true" : "false");
-    marca(); el.onclick = () => { poe(el.dataset.k, !pega(el.dataset.k)); marca(); aplicaVisual(); salva(); };
+    const marca = () => el.setAttribute("aria-checked", lePainel(el.dataset.k) ? "true" : "false");
+    marca(); el.onclick = () => { gravaPainel(el.dataset.k, !lePainel(el.dataset.k)); marca(); aplicaVisual(); salva(); };
   });
+  r.querySelectorAll("[data-parte]").forEach((s) => (s.onchange = () => { parteVidro = s.value; desenhaAba(); }));
   r.querySelectorAll("[data-paleta]").forEach((b) => (b.onclick = () => { const p = PALETAS.find(([n]) => n === b.dataset.paleta)[1]; VIS.cores = { ...VIS.cores, ...p }; aplicaVisual(); salva(); desenhaAba(); }));
   r.querySelectorAll("[data-fundo]").forEach((b) => (b.onclick = async () => { await aplicaChave("midia:" + b.dataset.fundo); desenhaAba(); }));
   r.querySelectorAll("[data-som]").forEach((s) => (s.onchange = () => { VIS.sons = { ...VIS.sons, [s.dataset.som]: s.value || undefined }; salva(); somEvento(s.dataset.som); }));
@@ -342,7 +377,8 @@ const importa = async (tipo) => { const r = await vivo.pessoalImportar(tipo); if
 const ACOES = {
   addFundo: async () => { await adicionaFundos(); desenhaAba(); },
   temas: () => { fechaPersonal(); abrePicker(); },
-  resetCores: () => { delete VIS.cores; aplicaVisual(); salva(); desenhaAba(); },
+  resetVidro: () => { if (parteVidro === "todas") delete VIS.vidros; else delete VIS.vidros?.[parteVidro]; aplicaVisual(); salva(); desenhaAba(); },
+  resetCores: () => { delete VIS.cores; delete VIS.vidros; aplicaVisual(); salva(); desenhaAba(); },
   addFonte: async () => { const it = await importa("fontes"); if (it.length) { poe("fontes.ui", "arquivo:" + it[0].id); aplicaVisual(); salva(); } desenhaAba(); },
   addSom: async () => { await importa("sons"); desenhaAba(); },
   addMusica: async () => { const it = await importa("musica"); if (it.length && !VIS.musica?.ligada) poe("musica.ligada", true); salva(); await musica.atualiza(); desenhaAba(); },

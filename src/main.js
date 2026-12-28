@@ -381,20 +381,70 @@ async function turno(j, texto, anexos) {
 // History of a Claude Code session, reduced to what the window draws. Messages
 // Claude Code injects, and its own interruption marker, are not the person's.
 const INTERROMPIDO = /^\s*\[Request interrupted by user(?: for tool use)?\]\s*$/;
+const PROJETOS = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(CASA, ".claude"), "projects");
+function arquivoDaSessao(id, dir) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const em = (d) => path.join(PROJETOS, d, id + ".jsonl");
+  const daqui = dir && em(dir.replace(/[^a-zA-Z0-9]/g, "-"));
+  if (daqui && fs.existsSync(daqui)) return daqui;
+  return fs.readdirSync(PROJETOS).map(em).find((a) => fs.existsSync(a)) || null;
+}
+// Every message of a conversation, in order. Each line points at the one
+// before it, but when Claude Code compacts the context the link is cut and only
+// `logicalParentUuid` says what came before. The SDK's reader stops at that cut
+// and returns the part after the last compaction, so the file is read here.
+async function mensagens(id, dir) {
+  const arquivo = arquivoDaSessao(id, dir);
+  if (!arquivo) return getSessionMessages(id, dir ? { dir } : undefined);
+  const linhas = [], onde = new Map();
+  for (const l of (await fs.promises.readFile(arquivo, "utf8")).split("\n")) {
+    if (!l) continue;
+    let m; try { m = JSON.parse(l); } catch { continue; }
+    if (m.uuid && !m.isSidechain) { onde.set(m.uuid, linhas.length); linhas.push(m); }
+  }
+  const fala = (m) => m.type === "user" || m.type === "assistant";
+  const antes = (i) => { do i--; while (i >= 0 && !fala(linhas[i])); return i; };
+  const caminho = new Set(), respostas = new Set();
+  for (let i = antes(linhas.length); i >= 0 && !caminho.has(i);) {
+    const m = linhas[i], pai = m.parentUuid || m.logicalParentUuid;
+    caminho.add(i); if (m.type === "assistant" && m.message?.id) respostas.add(m.message.id);
+    if (!pai) break;
+    i = onde.get(pai) ?? antes(i);
+  }
+  // tools called together are lines of one reply, and the links pass through only one of them
+  return linhas.filter((m, i) => caminho.has(i) || (m.type === "assistant" && respostas.has(m.message?.id)));
+}
+// What the person typed, from what Claude Code stored: notes meant for Claude
+// go away, a slash or "!" command is written as it was, pasted text loses its
+// marks. "" for the messages the app or Claude Code wrote by themselves.
+function digitado(bruto) {
+  const t = bruto.replace(/<system-reminder>[^]*?<\/system-reminder>/g, "").replace(/<\/?pasted_content\b[^>]*>/g, "").trim();
+  const entre = (tag) => new RegExp(`<${tag}>([^]*?)</${tag}>`).exec(t)?.[1].trim() || "";
+  if (/^<command-(name|message)>/.test(t)) return `${entre("command-name")} ${entre("command-args")}`.trim();
+  if (t.startsWith("<bash-input>")) return "!" + entre("bash-input");
+  return /^<[a-z]+(-[a-z]+)+>/.test(t) || INTERROMPIDO.test(t) ? "" : t;
+}
 async function historico(id, dir) {
-  const msgs = await getSessionMessages(id, dir ? { dir } : undefined);
+  const msgs = await mensagens(id, dir);
   const out = [];
   for (const m of msgs) {
     if (m.parent_tool_use_id) continue;
+    if (m.subtype === "compact_boundary") { out.push({ papel: "resumo" }); continue; }
+    // what the person sent while Claude was working is kept as an attachment
+    const f = m.attachment;
+    if (f?.type === "queued_command" && f.commandMode === "prompt" && !f.isMeta && (f.origin?.kind ?? "human") === "human") {
+      const partes = Array.isArray(f.prompt) ? f.prompt : [{ type: "text", text: String(f.prompt || "") }];
+      out.push({ papel: "eu", texto: digitado(partes.filter((b) => b.type === "text").map((b) => b.text).join("\n")), imagens: partes.filter((b) => b.type === "image").length, uuid: f.source_uuid, quando: f.timestamp || m.timestamp });
+      continue;
+    }
     const c = m.message?.content;
     if (m.isMeta || m.is_meta || m.isCompactSummary) continue;
     const quando = m.timestamp;
     if (m.type === "user") {
-      if (typeof c === "string") { if (!c.trimStart().startsWith("<") && !INTERROMPIDO.test(c)) out.push({ papel: "eu", texto: c, uuid: m.uuid, quando }); }
-      else if (Array.isArray(c)) {
-        const t = c.filter((b) => b.type === "text").map((b) => b.text).join("\n"), imagens = c.filter((b) => b.type === "image").length;
-        if ((t && !t.startsWith("<") && !INTERROMPIDO.test(t)) || imagens) out.push({ papel: "eu", texto: t, imagens, uuid: m.uuid, quando });
-      }
+      if ((m.origin?.kind ?? "human") !== "human") continue;
+      const partes = Array.isArray(c) ? c : [{ type: "text", text: String(c || "") }];
+      const texto = digitado(partes.filter((b) => b.type === "text").map((b) => b.text).join("\n")), imagens = partes.filter((b) => b.type === "image").length;
+      if (texto || imagens) out.push({ papel: "eu", texto, imagens, uuid: m.uuid, quando });
     } else if (m.type === "assistant" && Array.isArray(c)) {
       for (const b of c) {
         if (b.type === "text" && b.text.trim()) out.push({ papel: "claude", texto: b.text, uuid: m.uuid });
@@ -694,7 +744,7 @@ ipcMain.handle("exportar", async (e, { id, titulo, cwd }) => {
   for (const m of await historico(id, cwd || J(e).cwd)) {
     if (m.papel === "eu") partes.push(`**You:**${m.imagens ? ` _(${m.imagens} image${m.imagens > 1 ? "s" : ""})_` : ""}`, "", m.texto || "", "");
     else if (m.papel === "claude") partes.push("**Claude:**", "", m.texto, "");
-    else partes.push(`> Tool: ${m.nome}`, "");
+    else if (m.papel === "ferramenta") partes.push(`> Tool: ${m.nome}`, "");
   }
   fs.writeFileSync(r.filePath, partes.join("\n"));
   return r.filePath;
@@ -767,7 +817,8 @@ ipcMain.handle("pessoal_apagar", (_e, tipo, id) => {
     return true;
   } catch { return false; }
 });
-ipcMain.handle("conta", () => ({ entrar: config.entrar || "login", temChave: !!config.chaveApi, claude: acharClaude(), cifra: safeStorage.isEncryptionAvailable() }));
+// (safeStorage is only touched to save or use a key: macOS may stop the whole app to ask about the Keychain)
+ipcMain.handle("conta", () => ({ entrar: config.entrar || "login", temChave: !!config.chaveApi, claude: acharClaude() }));
 ipcMain.handle("conta_salvar", (_e, { entrar, chave }) => {
   if (entrar === "login" || entrar === "chave") config.entrar = entrar;
   if (typeof chave === "string") {
@@ -784,10 +835,9 @@ ipcMain.handle("link", (_e, url) => { if (/^https?:/.test(url)) shell.openExtern
 // Sync: any conversation written anywhere (the terminal, the Claude app,
 // another window) updates every window's list a moment later.
 function vigiaSessoes() {
-  const pasta = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(app.getPath("home"), ".claude"), "projects");
   let timer = null;
   const avisa = () => { clearTimeout(timer); timer = setTimeout(() => { for (const j of janelas.values()) enviarEvento(j, { tipo: "sessoes_mudaram" }); }, 900); };
-  try { fs.watch(pasta, { recursive: true }, (_t, nome) => { if (!nome || /\.jsonl$/i.test(nome)) avisa(); }); } catch (e) { console.log("[sync] sem vigia:", e.message); }
+  try { fs.watch(PROJETOS, { recursive: true }, (_t, nome) => { if (!nome || /\.jsonl$/i.test(nome)) avisa(); }); } catch (e) { console.log("[sync] sem vigia:", e.message); }
   // the Claude app's records too: a title changed there shows up here
   for (const d of pastasDoApp()) try { fs.watch(d, { recursive: true }, avisa); } catch {}
 }

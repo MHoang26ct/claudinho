@@ -122,7 +122,8 @@ main { position: relative; overflow: hidden; }
 .sugestoes button { display: flex; align-items: center; gap: 7px; border: 1px solid var(--line-2); background: var(--pill); border-radius: 12px; padding: 8px 14px; cursor: var(--cur-mao, pointer); color: var(--ui-2); transition: transform 0.15s var(--ease), background 0.15s, color 0.15s; backdrop-filter: blur(var(--blur)); }
 .sugestoes button:hover { transform: translateY(-2px); color: var(--ui); border-color: color-mix(in srgb, var(--accent) 40%, var(--line-2)); }
 .sugestoes svg { width: 15px; height: 15px; color: var(--accent-2); }
-.msg { position: relative; margin: 0 0 18px; animation: entra 0.38s var(--ease) both; }
+/* "backwards", not "both": an animation that stays in effect cuts the glass inside off from the wallpaper */
+.msg { position: relative; margin: 0 0 18px; animation: entra 0.38s var(--ease) backwards; }
 @keyframes entra { from { opacity: 0; transform: translateY(8px); filter: blur(2px); } }
 .msg.eu { margin-left: auto; width: fit-content; max-width: 80%; padding: 9px 16px; border-radius: 18px 18px 6px 18px; background: var(--pill); border: 1px solid var(--line); white-space: pre-wrap; }
 .msg.claude p { margin: 0 0 10px; } .msg.claude p:last-child { margin-bottom: 0; }
@@ -191,6 +192,11 @@ main { position: relative; overflow: hidden; }
 .composer textarea { width: 100%; background: none; border: 0; outline: 0; resize: none; max-height: 240px; line-height: 1.55; font-size: 14.5px; }
 .composer textarea::placeholder { color: var(--ui-dim); }
 .composer-base { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+/* in a narrow conversation the choices lose their arrows, the meter its bar, and long names are cut: the button stays inside */
+.composer-base { container-type: inline-size; }
+@container (max-width: 380px) { .composer-base .chip > svg:last-child, .composer-base .medidor i { display: none; } .composer-base .chip { padding-right: 4px; } }
+.composer-base > * { flex: none; } .composer-base > .escolha { flex: 0 1 auto; min-width: 0; }
+.composer-base .chip { max-width: 100%; } .composer-base .chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip { display: flex; align-items: center; gap: 5px; padding: 3px 4px 3px 8px; border-radius: 8px; color: var(--ui-dim); cursor: var(--cur-mao, pointer); transition: background 0.15s, color 0.15s; }
 .chip:hover { background: var(--hover); color: var(--ui); }
 .chip svg { width: 14px; height: 14px; }
@@ -217,7 +223,10 @@ main { position: relative; overflow: hidden; }
 .tc.on { color: var(--ui); } .tc.on canvas, .tc.on .none { border-color: var(--accent); }
 .tc p { margin: 5px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line-2); display: none; z-index: 2; }
+/* over everything, Customize included; centred on the conversation, or on the window over a dialog */
+.banner { position: fixed; top: 60px; left: calc(50% + (272px - var(--info, 0px)) / 2); transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line-2); display: none; z-index: 60; }
+body.recolhido .banner { left: calc(50% - var(--info, 0px) / 2); }
+:is(.personal, .creditos).on ~ .banner { left: 50%; top: 20px; background: var(--menu); }
 .banner.on { display: block; animation: entra 0.3s var(--ease) both; }
 
 .menu { position: fixed; z-index: 40; min-width: 160px; padding: 5px; border-radius: 11px; border: 1px solid var(--line-2); background: var(--card); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35); display: none; }
