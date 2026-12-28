@@ -195,6 +195,29 @@ await step("Kính sáng hay tối đổi cả màu kính, và bong bóng tin là
   })()`);
   return [got.claro > 140 && got.escuro < 115 && got.hoạt_ảnh_còn_giữ === 0, got];
 });
+await step("Chọn sáng hay tối thì mọi bảng và menu đổi theo, chữ vẫn đọc được", async () => {
+  const bad = await js(`(async () => {
+    const cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true }), out = [], before = VIS.cores, theme = aplicada;
+    const paint = (c, under = [0, 0, 0]) => { for (const f of ["rgb(" + under + ")", c]) { cx.fillStyle = f; cx.fillRect(0, 0, 1, 1); } return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    const light = (c) => c.map((v) => ((v /= 255) <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const check = (name, modo, back, text) => {
+      const b = paint(back), l = light(b), t = light(paint(text, b)), contrast = (Math.max(l, t) + 0.05) / (Math.min(l, t) + 0.05);
+      if (l > 0.5 !== (modo === "claro") || contrast < 4.5) out.push([name, modo, back, text, +contrast.toFixed(1)].join(" | "));
+    };
+    abrePersonal("cores"); await new Promise((r) => setTimeout(r, 300));
+    for (const chave of [THEMES.find((t) => !t.light).id, ""]) {
+      await aplicaChave(chave);
+      for (const modo of ["claro", "escuro"]) {
+        VIS.cores = { ...PALETAS[1][1], modo }; await aplicaVisual(); await new Promise((r) => setTimeout(r, 700));
+        for (const s of [".personal-caixa", ".creditos-caixa", ".escolha-pop", ".som-pop", ".soltar div", ...(chave ? [] : ["body"])]) { const c = getComputedStyle(document.querySelector(s)); check(s, modo, c.backgroundColor, c.color); }
+        const menu = document.querySelector("#personalCaixa select");
+        check("menu chọn", modo, getComputedStyle(menu, "::picker(select)").backgroundColor, getComputedStyle(menu.querySelector("option:not(:checked)")).color);
+      }
+    }
+    fechaPersonal(); VIS.cores = before; await aplicaChave(theme); await aplicaVisual(); return out;
+  })()`);
+  return [bad.length === 0, bad.length ? bad : "sạch"];
+});
 await step("Thông báo nằm trên bảng Tùy chỉnh, nút gửi không lòi ra ở cửa sổ nhỏ nhất", async () => {
   await cdp("Emulation.setDeviceMetricsOverride", { width: 940, height: 620, deviceScaleFactor: 0, mobile: false });
   try {

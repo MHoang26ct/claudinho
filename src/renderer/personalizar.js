@@ -88,7 +88,7 @@ function aplicaCursor(acento) {
 async function aplicaVisual() {
   // colours
   const c = { ...PADRAO.cores, ...VIS.cores };
-  corpo.setProperty("--accent", c.acento); corpo.setProperty("--accent-2", `color-mix(in srgb, ${c.acento} 78%, white)`);
+  corpo.setProperty("--accent", c.acento);
   if (c.texto) { corpo.setProperty("--ui", c.texto); corpo.setProperty("--ui-2", `color-mix(in srgb, ${c.texto} 78%, transparent)`); corpo.setProperty("--ui-dim", `color-mix(in srgb, ${c.texto} 56%, transparent)`); }
   else ["--ui", "--ui-2", "--ui-dim"].forEach((v) => corpo.removeProperty(v));
   aplicaCursor(pega("geral.cursor") && c.acento);
@@ -144,13 +144,18 @@ function aplicaDesempenho(modo) {
 // Light or dark glass: automatic follows the background, or a light glass
 // colour the person picked; they can also fix it. The glass takes that shade
 // whatever its colour: the palettes are all dark, so on light glass only
-// their hue is left (and a light colour goes dark the same way).
+// their hue is left (and a light colour goes dark the same way). Without a
+// wallpaper there is nothing to follow: the window is dark unless they ask.
 const luz = (hex) => (parseInt(hex.slice(1, 3), 16) * 0.299 + parseInt(hex.slice(3, 5), 16) * 0.587 + parseInt(hex.slice(5, 7), 16) * 0.114) / 255;
 const escurece = (hex, k) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, "0")).join("");
 function forcaModo() {
   const c = { ...PADRAO.cores, ...VIS.cores }, claraMesmo = luz(c.vidro) > 0.5;
-  const claro = document.body.classList.contains("themed") && (c.modo === "auto" ? document.body.dataset.claro === "1" || claraMesmo : c.modo === "claro");
+  const claro = c.modo === "auto" ? document.body.classList.contains("themed") && (document.body.dataset.claro === "1" || claraMesmo) : c.modo === "claro";
   document.body.classList.toggle("light", claro);
+  corpo.setProperty("--accent-2", `color-mix(in srgb, ${c.acento} 78%, ${claro ? "black" : "white"})`);
+  // the Text swatch shows the colour in use until the person picks one
+  const amostra = document.querySelector('[data-k="cores.texto"]');
+  if (amostra && !c.texto) amostra.value = hexDe(getComputedStyle(document.body).getPropertyValue("--ui"));
   const tom = claro === claraMesmo ? c.vidro : claro ? clareia(c.vidro, 0.88) : escurece(c.vidro, 0.86);
   if (VIS.cores && ("vidro" in VIS.cores || "opacidade" in VIS.cores)) {
     corpo.setProperty("--vidro", rgba(tom, c.opacidade)); corpo.setProperty("--panel", rgba(tom, c.opacidade + 0.03));
