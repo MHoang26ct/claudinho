@@ -644,9 +644,10 @@ async function abreSessao(id, titulo) {
   for (const m of hist) {
     if (m.papel === "eu") { meu(m.texto, [], m.imagens || 0, "", m.quando || ""); if (m.uuid) [...col.querySelectorAll(".msg.eu")].pop().dataset.uuid = m.uuid; }
     else if (m.papel === "claude") { const el = bloco("msg claude", `<div class="corpo">${md(m.texto)}</div>`); decora(el); if (m.uuid) el.dataset.uuid = m.uuid; acoesResposta(el, m.texto, ""); window.camadas?.(el); }
+    else if (m.papel === "resumo") aviso("Context compacted here: Claude keeps a summary of what is above.");
     else ferramenta(crypto.randomUUID(), m.nome, m.entrada, "ok");
   }
-  aviso("Conversation resumed: Claude remembers everything above.");
+  aviso(hist.some((m) => m.papel === "resumo") ? "Conversation resumed." : "Conversation resumed: Claude remembers everything above.");
   requestAnimationFrame(() => (scroll.scrollTop = scroll.scrollHeight)); marcaSessao();
 }
 async function novaConversa() {

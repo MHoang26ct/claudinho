@@ -7,3 +7,13 @@ Lỗi lặp lại lần hai thì chuyển thành lint rule hoặc test, đừng 
 
 | Ngày | Khi sửa tới | Lỗi đã lọt | Bước đáng lẽ phải bắt | Đã chặn bằng (test/lint/quy tắc) |
 |---|---|---|---|---|
+| 2026-12-28 | `historico`, `mensagens`, `getSessionMessages` trong `main.js` | Mở cuộc trò chuyện cũ chỉ thấy phần sau lần nén ngữ cảnh cuối; lệnh `/…` và tin mở đầu bằng đoạn dán cũng mất | Thử với cuộc trò chuyện dài, có thật | `smoke.mjs`: "Cuộc trò chuyện đã bị nén…" |
+| 2026-12-28 | `forcaModo`, `VIS.cores`, `--composer` | Chọn kính sáng chỉ đổi màu chữ, kính vẫn đen | Chụp cả hai chế độ sáng và tối | `smoke.mjs`: "Kính sáng hay tối…" |
+| 2026-12-28 | `animation` trên phần tử chứa `.glass` | `fill: both` giữ hoạt ảnh mãi, nên kính bên trong không làm mờ được hình nền | Nhìn ảnh chụp trên hình nền | `smoke.mjs`: "Kính sáng hay tối…" |
+| 2026-12-28 | `#banner`, `.composer-base` | Thông báo nằm sau bảng Customize; nút gửi lòi ra ngoài ở cửa sổ 940×620 | Thử ở cửa sổ nhỏ nhất | `smoke.mjs`: "Thông báo nằm trên…" |
+| 2026-12-28 | `safeStorage` | Chỉ mở Customize đã đụng Keychain; bản đóng gói đứng im chờ hộp thoại của macOS | Mở thử bản đóng gói | Chưa có test: app thử dùng Keychain giả. Chỉ gọi `safeStorage` khi lưu hoặc dùng khóa |
+| 2026-12-28 | `feImage`, `lente` trong `vidro.js` | Ảnh vẽ trong bộ lọc bị vẽ lại mỗi khung hình: 118 còn 43 khung hình/giây | Đo tốc độ khi mọi phần đều bật kính | Chưa có test: ánh viền để ở `background`, ngoài bộ lọc |
+| 2026-12-28 | `mensagens` trong `main.js`, `readFile` ở main process | Đọc cả file lịch sử một lượt làm mọi cửa sổ khựng tới 0,4 giây khi tìm kiếm | Đo với file lịch sử lớn | Chưa có test: đọc từng đoạn bằng `createReadStream`, chỉ cắt ở `\n` |
+| 2026-12-28 | `out.push({ papel: "eu"` trong `historico` | Tin xếp hàng chỉ có ghi chú nội bộ hiện thành bong bóng trống | Review | `smoke.mjs`: "Cuộc trò chuyện đã bị nén…" |
+| 2026-12-28 | `semVidro`, `VIDRO_PARTES` trong `vidro.js` | Tắt kính làm menu và thẻ xin quyền trong suốt, chữ chồng lên nhau | Review | `smoke.mjs`: "Tắt kính thì…" |
+| 2026-12-28 | Màu ghi cứng trong `app.css`, `.personal-caixa`, `.escolha-pop`, `::picker(select)` | Chọn Light mà Customize, Credits, các menu chọn vẫn đen; menu xổ xuống chữ sáng trên nền trắng; không có hình nền thì Light không có tác dụng | Mở từng bảng ở cả hai chế độ | `smoke.mjs`: "Chọn sáng hay tối thì mọi bảng…". Trong bảng đặc chỉ dùng biến (`--ui`, `--campo`, `--line`…) |

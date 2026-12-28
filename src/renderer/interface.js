@@ -55,7 +55,7 @@ function transicaoDither() {
   cv.className = "dither"; cv.width = r.width * dpr; cv.height = r.height * dpr; main.append(cv);
   const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
   const T = 12, cols = Math.ceil(r.width / T), rows = Math.ceil(r.height / T), t0 = performance.now(), dur = 340;
-  const cs = getComputedStyle(document.body), fundo = document.body.classList.contains("themed") ? "rgba(14,13,12,0.92)" : cs.getPropertyValue("--bg"), acento = cs.getPropertyValue("--accent").trim();
+  const cs = getComputedStyle(document.body), fundo = document.body.classList.contains("themed") ? (document.body.classList.contains("light") ? "rgba(244,246,246,0.92)" : "rgba(14,13,12,0.92)") : cs.getPropertyValue("--bg"), acento = cs.getPropertyValue("--accent").trim();
   const quadro = () => {
     const p = (performance.now() - t0) / dur;
     if (p >= 1) { cv.remove(); return; }

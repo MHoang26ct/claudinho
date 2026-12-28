@@ -148,6 +148,86 @@ await step("Các tab của Tùy chỉnh", async () => {
   for (let i = 0; i < tabs; i++) { await js(`[...document.querySelectorAll("#personalCaixa button")].filter((b) => b.dataset.aba || b.dataset.tab)[${i}].click()`); await sleep(350); await scan(`tùy chỉnh ${i + 1}`); }
   await js("fechaPersonal()"); return [tabs >= 5 && exceptions.length === before, exceptions.slice(before)[0] || `${tabs} tab`];
 });
+// Các lỗi từng lọt, xem LESSONS.md
+await step("Cuộc trò chuyện đã bị nén vẫn hiện đủ từ đầu", async () => {
+  const sessionId = "44444444-4444-4444-8444-444444444444", cwd = fs.realpathSync(path.join(work, "project")), id = (i) => `55555555-5555-4555-8555-00000000000${i}`;
+  const user = (content) => ({ type: "user", message: { role: "user", content } }), claude = (i, text) => ({ type: "assistant", message: { id: "msg_c" + i, type: "message", role: "assistant", model: "claude-gia", content: [{ type: "text", text }] } });
+  const lines = [
+    user("<command-message>batch</command-message>\n<command-name>/batch</command-name>\n<command-args>before the cut</command-args>"),
+    claude(1, "early answer"),
+    { type: "system", subtype: "compact_boundary", content: "Conversation compacted", parentUuid: null, logicalParentUuid: id(1), compactMetadata: { trigger: "auto", preTokens: 1 } },
+    { ...user("summary written for Claude"), isCompactSummary: true },
+    { type: "attachment", attachment: { type: "queued_command", commandMode: "prompt", prompt: "sent while busy", source_uuid: id(9) } },
+    // chỉ có ghi chú cho Claude thì không phải tin của người dùng: không được hiện bong bóng trống
+    { type: "attachment", attachment: { type: "queued_command", commandMode: "prompt", prompt: "<system-reminder>\nnote for Claude\n</system-reminder>", source_uuid: id(8) } },
+    // U+2028 nằm giữa một dòng JSON, không phải chỗ xuống dòng
+    claude(6, "late\u2028answer"),
+  ].map((l, i) => S({ parentUuid: i ? id(i - 1) : null, isSidechain: false, userType: "external", cwd, sessionId, version: "2.1.999", uuid: id(i), timestamp: new Date(Date.now() + i * 1000).toISOString(), ...l }));
+  fs.writeFileSync(path.join(work, "claude/projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), sessionId + ".jsonl"), lines.join("\n") + "\n");
+  await js(`abreSessao(${S(sessionId)}, "compacted")`); await until(async () => /late\sanswer/.test(await text("#col")));
+  const got = (await js(`[...document.querySelectorAll("#col .msg")].map((e) => e.querySelector(".corpo")?.innerText.trim() || e.innerText.trim())`)).map((t) => t.replace(/\s+/g, " "));
+  const want = ["/batch before the cut", "early answer", "sent while busy", "late answer"], at = want.map((w) => got.findIndex((g) => g.includes(w)));
+  return [at.every((x, i) => x >= 0 && (!i || x > at[i - 1])) && !got.some((g) => !g || g.includes("summary written")), got];
+});
+await step("Tắt kính thì menu và thẻ xin quyền vẫn có nền đặc", async () => {
+  const got = await js(`(async () => {
+    const before = VIS.vidros, out = {}, card = document.createElement("div"); card.className = "perm"; document.getElementById("col").append(card);
+    aplica(THEMES.findIndex((t) => !t.light));
+    VIS.vidros = Object.fromEntries(Object.keys(VIDRO_PARTES).map((p) => [p, { estilo: "liquido", mostra: "nunca" }])); await aplicaVisual(); await new Promise((r) => setTimeout(r, 400));
+    for (const [name, e] of [["menu", document.getElementById("menu")], ["theme", document.getElementById("picker")], ["xin_quyền", card]]) out[name] = getComputedStyle(e).backgroundColor;
+    card.remove(); VIS.vidros = before; await aplicaVisual(); return out;
+  })()`);
+  return [Object.values(got).every((c) => /^rgb\(/.test(c)), got];
+});
+await step("Kính sáng hay tối đổi cả màu kính, và bong bóng tin làm mờ được hình nền", async () => {
+  const got = await js(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), e = document.getElementById("composer"), before = VIS.cores, out = {};
+    aplica(THEMES.findIndex((t) => !t.light)); e.style.transition = "none";
+    for (const modo of ["claro", "escuro"]) {
+      VIS.cores = { ...PALETAS[0][1], modo }; await aplicaVisual(); await wait(100);
+      const c = getComputedStyle(e).backgroundColor, [r, g, b] = c.match(/[\\d.]+/g).map((x) => x * (c.startsWith("color(") ? 255 : 1));
+      out[modo] = Math.round(r * 0.299 + g * 0.587 + b * 0.114);
+    }
+    VIS.cores = before; e.style.transition = ""; await aplicaVisual(); await wait(500);
+    // hoạt ảnh còn hiệu lực trên .msg thì backdrop-filter bên trong không thấy hình nền
+    out.hoạt_ảnh_còn_giữ = [...document.querySelectorAll("#col .msg")].flatMap((m) => m.getAnimations()).length;
+    return out;
+  })()`);
+  return [got.claro > 140 && got.escuro < 115 && got.hoạt_ảnh_còn_giữ === 0, got];
+});
+await step("Chọn sáng hay tối thì mọi bảng và menu đổi theo, chữ vẫn đọc được", async () => {
+  const bad = await js(`(async () => {
+    const cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true }), out = [], before = VIS.cores, theme = aplicada;
+    const paint = (c, under = [0, 0, 0]) => { for (const f of ["rgb(" + under + ")", c]) { cx.fillStyle = f; cx.fillRect(0, 0, 1, 1); } return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    const light = (c) => c.map((v) => ((v /= 255) <= 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const check = (name, modo, back, text) => {
+      const b = paint(back), l = light(b), t = light(paint(text, b)), contrast = (Math.max(l, t) + 0.05) / (Math.min(l, t) + 0.05);
+      if (l > 0.5 !== (modo === "claro") || contrast < 4.5) out.push([name, modo, back, text, +contrast.toFixed(1)].join(" | "));
+    };
+    abrePersonal("cores"); await new Promise((r) => setTimeout(r, 300));
+    for (const chave of [THEMES.find((t) => !t.light).id, ""]) {
+      await aplicaChave(chave);
+      for (const modo of ["claro", "escuro"]) {
+        VIS.cores = { ...PALETAS[1][1], modo }; await aplicaVisual(); await new Promise((r) => setTimeout(r, 700));
+        for (const s of [".personal-caixa", ".creditos-caixa", ".escolha-pop", ".som-pop", ".soltar div", ...(chave ? [] : ["body"])]) { const c = getComputedStyle(document.querySelector(s)); check(s, modo, c.backgroundColor, c.color); }
+        const menu = document.querySelector("#personalCaixa select");
+        check("menu chọn", modo, getComputedStyle(menu, "::picker(select)").backgroundColor, getComputedStyle(menu.querySelector("option:not(:checked)")).color);
+      }
+    }
+    fechaPersonal(); VIS.cores = before; await aplicaChave(theme); await aplicaVisual(); return out;
+  })()`);
+  return [bad.length === 0, bad.length ? bad : "sạch"];
+});
+await step("Thông báo nằm trên bảng Tùy chỉnh, nút gửi không lòi ra ở cửa sổ nhỏ nhất", async () => {
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 940, height: 620, deviceScaleFactor: 0, mobile: false });
+  try {
+    await js("alternaInfo(true)"); await sleep(700);
+    const r = await js(`(() => { const m = document.getElementById("modo"), before = m.value; m.value = "acceptEdits"; atualizaEscolhas(); const k = document.getElementById("medidor"); k.hidden = false; const c = document.getElementById("composer").getBoundingClientRect().right, b = document.getElementById("enviar").getBoundingClientRect().right; m.value = before; atualizaEscolhas(); return Math.round(c - b); })()`);
+    await js(`(async () => { await abrePersonal(); nota("on top"); })()`); await sleep(500);
+    const top = await js(`(() => { const b = document.getElementById("banner").getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.id; })()`);
+    return [r > 0 && top === "banner", { nút_gửi_cách_mép: r, trên_cùng: top }];
+  } finally { await js("fechaPersonal(); alternaInfo(false)"); await cdp("Emulation.clearDeviceMetricsOverride"); }
+});
 await step("Không còn tiếng Bồ Đào Nha trên màn hình", async () => [leftovers.size === 0, leftovers.size ? [...leftovers.values()].slice(0, 15) : "sạch"]);
 await step("App không ghi lỗi nào", async () => {
   // Font tải từ Google: mất mạng không phải lỗi của app
