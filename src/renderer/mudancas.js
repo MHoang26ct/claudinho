@@ -22,6 +22,7 @@ async function atualizaMudancas(comPr = true) {
 }
 // comments belong to the project and the conversation they were written in
 function limpaDif() { comentarios = []; janelinhas.get("dif")?.fecha(); }
+addEventListener("pasta", limpaDif);
 const contaLinhas = (mais, menos) => (mais == null ? '<em class="contagem">binary</em>' : `<em class="contagem"><b>+${mais}</b><s>−${menos}</s></em>`);
 function secaoMudancas() {
   const arqs = mud?.arquivos || [], mais = arqs.reduce((t, a) => t + (a.mais || 0), 0), menos = arqs.reduce((t, a) => t + (a.menos || 0), 0);

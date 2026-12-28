@@ -325,6 +325,9 @@ const LOCAIS = [
   { nome: "tasks", descricao: "What is running in the background" },
   { nome: "memory", descricao: "See and edit the instructions Claude reads" },
   { nome: "status", descricao: "Folder, branch, model and connectors" },
+  { nome: "files", descricao: "Browse and edit the project's files" },
+  { nome: "terminal", descricao: "Your own shell in the project folder" },
+  { nome: "browser", dica: "[address]", descricao: "A web page beside the conversation" },
   { nome: "help", descricao: "Keyboard shortcuts" },
 ].map((c) => ({ ...c, local: true }));
 // Claude Code refuses these outside its terminal; the app has its own way to do
@@ -343,9 +346,12 @@ const ACOES_LOCAIS = {
   tasks: () => mostraSecao("tarefas"),
   memory: () => mostraSecao("memoria"),
   status: () => mostraSecao("ambiente"),
+  files: () => abreArquivos(),
+  terminal: () => abreTerminal(),
+  browser: (t) => { const u = t && enderecoWeb(t); if (t && !u) nota("That isn't a web address. Try localhost:3000 or example.com."); abreWeb(u || ""); },
   help: () => abreAtalhos(),
 };
-const ACEITA_TEXTO = { btw: /./, resume: /./, branch: /./, plan: /./, copy: /^\s*[1-9]\d*\s*$/ };
+const ACEITA_TEXTO = { btw: /./, browser: /./, resume: /./, branch: /./, plan: /./, copy: /^\s*[1-9]\d*\s*$/ };
 // Listed by Claude Code, but it always answers that it can't run outside the terminal.
 const SEM_USO = new Set(["fast"]);
 let todosComandos = null, buscandoComandos = null, cmdVis = [], cmdSel = 0;
@@ -712,7 +718,7 @@ async function novaConversa() {
 }
 $("nova").onclick = novaConversa;
 $("pasta").onclick = async () => { if (rodando) { nota("Wait for Claude to finish before changing folders."); return; } const p = await vivo.pasta(); if (p) { mostraPasta(p); novaConversa(); carregaSessoes(); todosComandos = buscandoComandos = null; } };
-const mostraPasta = (p) => { if ($("pasta").title !== p && typeof limpaDif === "function") limpaDif(); $("pastaNome").textContent = p.split(/[\\/]/).pop() || p; $("pasta").title = p; const b = col.querySelector(".boas-pasta span"); if (b) b.textContent = $("pastaNome").textContent; };
+const mostraPasta = (p) => { const outra = $("pasta").title !== p; $("pastaNome").textContent = p.split(/[\\/]/).pop() || p; $("pasta").title = p; if (outra) dispatchEvent(new Event("pasta")); const b = col.querySelector(".boas-pasta span"); if (b) b.textContent = $("pastaNome").textContent; };
 $("modelo").onchange = () => vivo.config({ model: $("modelo").value });
 $("modo").onchange = () => vivo.config({ modo: $("modo").value });
 $("esforco").onchange = () => vivo.config({ esforco: $("esforco").value });
@@ -889,7 +895,7 @@ addEventListener("keydown", (e) => {
   if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "n") { e.preventDefault(); vivo.janelaNova(); return; }
   if (e.metaKey && e.key.toLowerCase() === "n") { e.preventDefault(); novaConversa(); }
   if (e.metaKey && e.key.toLowerCase() === "b") { e.preventDefault(); recolhe(!document.body.classList.contains("recolhido")); }
-  if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); pulaPrompt(e.key === "ArrowUp" ? -1 : 1); }
+  if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && (e.target === entrada || !e.target.matches?.("textarea, input"))) { e.preventDefault(); pulaPrompt(e.key === "ArrowUp" ? -1 : 1); }
   if (e.metaKey && e.key === "/") { e.preventDefault(); creditos.classList.contains("on") ? fechaCreditos() : abreAtalhos(); }
   if (e.metaKey && e.key.toLowerCase() === "k") { e.preventDefault(); recolhe(false); $("busca").focus(); $("busca").select(); }
   if (e.key === "Escape") { fechaPicker(); fechaMenu(); fechaComandos(); fechaEscolhas(); fechaCreditos(); fechaPersonal(); somPop.classList.remove("on"); }
@@ -1357,7 +1363,7 @@ function avisaSistema(titulo, corpo) {
 // ---- shortcuts ---------------------------------------------------------------------------
 function abreAtalhos() {
   const A = [["Enter", "Send (joins the queue while Claude is working)"], ["⇧ Enter", "New line"], ["/", "App and Claude Code commands"], ["⌘ N", "New conversation"], ["⇧ ⌘ N", "New window"], ["⌘ K", "Search conversations"],
-    ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide details"], ["⌘ ;", "Ask a side question"], ["⌥ ↑ / ↓", "Jump between your messages"], ["⌘ V", "Paste an image as an attachment"], ["Esc", "Close menus and panels"], ["⌘ /", "This list"], ["⇧ ⌘ Space", "Show Claudinho from anywhere"]];
+    ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide details"], ["⌘ ;", "Ask a side question"], ["⇧ ⌘ E", "Project files"], ["⌃ `", "Terminal"], ["⇧ ⌘ P", "Browser"], ["⌥ ↑ / ↓", "Jump between your messages"], ["⌘ V", "Paste an image as an attachment"], ["Esc", "Close menus and panels"], ["⌘ /", "This list"], ["⇧ ⌘ Space", "Show Claudinho from anywhere"]];
   creditosCaixa.innerHTML = `<div class="cred-topo"><span class="marca"><b>Shortcuts</b></span><button class="icone" id="fechaCreditos" title="Close (Esc)">${ICONE.erro}</button></div>
     <section class="atalhos">${A.map(([k, d]) => `<div><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join("")}</section>`;
   creditosCaixa.querySelector("#fechaCreditos").onclick = fechaCreditos;

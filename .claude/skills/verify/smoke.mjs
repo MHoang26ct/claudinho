@@ -1,6 +1,7 @@
 // Điều khiển app đang chạy qua cổng gỡ lỗi của Chromium: bấm chuột và gõ phím thật, rồi so với những gì Claude giả ghi lại.
 import fs from "node:fs";
 import path from "node:path";
+import http from "node:http";
 import { execFileSync } from "node:child_process";
 const [work, command, argument] = process.argv.slice(2);
 const profile = path.join(work, "home/Library/Application Support/claudinho-verify");
@@ -10,6 +11,8 @@ const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((r, x) => { ws.onopen = r; ws.onerror = () => x(new Error("không nối được vào app")); });
 let n = 0; const calls = new Map(), exceptions = [];
+// App đóng giữa chừng thì báo lỗi ngay, không chờ mãi câu trả lời
+ws.onclose = () => { console.log("✗ Cửa sổ app đã đóng khi đang thử"); process.exit(1); };
 ws.onmessage = ({ data }) => {
   const m = JSON.parse(data);
   if (m.id) { const c = calls.get(m.id); calls.delete(m.id); m.error ? c[1](new Error(m.error.message)) : c[0](m.result); }
@@ -306,6 +309,109 @@ await step("Bảng bên phải: không đọc Git lặp mãi, không mất chữ
   got.báo_bản_mới = (await value()) === "my draft\n" && !!(await count('.janelinha.on .mem-aviso:not([hidden])')); if (got.báo_bản_mới) { await click('.janelinha.on [data-a="disco"]'); await sleep(200); got.lấy_bản_mới = (await value()) === "newer\n"; }
   await close(); for (const f of [".git", "n.txt", "CLAUDE.md"]) fs.rmSync(path.join(dir, f), { recursive: true, force: true }); await js("alternaInfo(false)");
   return [Object.values(got).every(Boolean), got];
+});
+await step("Files: duyệt, tìm, sửa file dự án; không ra ngoài thư mục, không mất chữ", async () => {
+  const dir = fs.realpathSync(path.join(work, "project")), W = '.janelinha.on[data-id="arquivos"]', area = W + " textarea.mem-texto", got = {}, f = (n) => path.join(dir, n), seen = [];
+  const put = (n, t) => { fs.mkdirSync(path.dirname(f(n)), { recursive: true }); fs.writeFileSync(f(n), t); seen.push(n.split("/")[0]); }, value = () => js(`document.querySelector(${S(area)})?.value ?? null`);
+  put("src/deep/note.txt", "a\r\nb\r\n"); put("src/x<img src=q onerror=window.HACKED=1>.txt", "odd"); put("pic.bin", Buffer.from([1, 0, 2])); put("latin.txt", Buffer.from([0x63, 0xe9])); fs.symlinkSync("/etc/hosts", f("outside")); seen.push("outside");
+  try {
+    await idle(); await type("/files"); await enter(); await until(() => count(W + ' [data-dir="src"]'));
+    await click(W + ' [data-dir="src"]'); await click(W + ' [data-dir="src/deep"]'); await click(W + ' [data-arq="src/deep/note.txt"]');
+    got.mở_file = (await until(value)) === "a\nb\n"; got.tên_lạ_an_toàn = (await text(W + " .arq-arvore")).includes("<img") && (await js("window.HACKED ?? null")) === null;
+    // gõ thật ở cuối file rồi ⌘S; file CRLF giữ nguyên kiểu xuống dòng
+    await js(`(() => { const a = document.querySelector(${S(area)}); a.focus(); a.setSelectionRange(9, 9); })()`); await cdp("Input.insertText", { text: "c\n" }); got.chấm_nháp = !!(await count(W + " .rasc"));
+    for (const type of ["rawKeyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "s", code: "KeyS", windowsVirtualKeyCode: 83, modifiers: 4 });
+    got.lưu = !!(await until(() => fs.readFileSync(f("src/deep/note.txt"), "utf8") === "a\r\nb\r\nc\r\n", 2000)) && !!(await until(async () => !(await count(W + " .rasc")), 1000));
+    // Claude sửa file đang mở: chưa gõ gì thì hiện bản mới, đang viết dở thì chỉ báo
+    put("src/deep/note.txt", "by claude\n"); await js("dispatchEvent(new Event('focus'))"); got.thấy_bản_mới = !!(await until(async () => (await value()) === "by claude\n", 2000));
+    await js(`(() => { const a = document.querySelector(${S(area)}); a.focus(); a.setSelectionRange(0, 0); })()`); await cdp("Input.insertText", { text: "mine " }); put("src/deep/note.txt", "again\n"); fs.utimesSync(f("src/deep/note.txt"), new Date(), new Date(Date.now() + 5000));
+    await click(W + ' [data-a="salva"]'); got.không_đè = !!(await until(() => count(W + " .mem-aviso:not([hidden])"), 2000)) && fs.readFileSync(f("src/deep/note.txt"), "utf8") === "again\n" && (await value()) === "mine by claude\n";
+    const shows = async (n, re) => { await click(`${W} [data-arq="${n}"]`); return !!(await until(async () => re.test(await text(W + " .arq-ver")), 2000)); };
+    got.nhị_phân = await shows("pic.bin", /isn’t text/); got.không_phải_utf8 = await shows("latin.txt", /isn’t text/); got.link_ra_ngoài = await shows("outside", /outside the project/);
+    got.không_ra_ngoài = (await js(`Promise.all([vivo.arquivoLer("../claude.log"), vivo.arquivoLer("/etc/hosts"), vivo.pastaLista(".."), vivo.arquivoSalvar("../claude.log", "x", 1)]).then((l) => l.every((r) => /outside/.test(r.erro)))`));
+    await js(`document.querySelector('${W} .arq-lado input').focus()`); await cdp("Input.insertText", { text: "NOTE" }); await until(() => js("arqAchados?.length === 1")); await enter(); got.tìm = !!(await until(async () => (await value()) === "mine by claude\n", 2000));
+    await click(W + ' [data-a="anexa"]'); got.đính_kèm = await js(`anexos.length === 1 && anexos[0].caminho === ${S(f("src/deep/note.txt"))}`); await js("(anexos = [], desenhaAnexos())");
+    // sang dự án khác thì file cũ không còn mở để lưu nhầm
+    await js(`(() => { const p = $("pasta").title; mostraPasta("/elsewhere"); mostraPasta(p); })()`); got.đổi_dự_án = !(await count(area)) && (await js("arqAtual === null"));
+  } finally { await js("(rascunhos.clear(), janelinhas.get('arquivos')?.fecha(), 1)"); for (const n of new Set(seen)) fs.rmSync(f(n), { recursive: true, force: true }); await sleep(300); }
+  return [Object.values(got).every(Boolean), got];
+});
+await step("Terminal: shell thật đúng thư mục, đúng cỡ, Esc không đóng cửa sổ, đóng tab thì hết tiến trình", async () => {
+  const dir = fs.realpathSync(path.join(work, "project")), W = '.janelinha.on[data-id="terminal"]', got = {};
+  const screen = () => js(`(() => { const b = terms.get(termAtual)?.x.buffer.active; return b ? Array.from({ length: b.length }, (_, i) => b.getLine(i).translateToString(true)).join("\\n") : ""; })()`);
+  const key = async (key, code, vk, modifiers = 0) => { for (const type of ["rawKeyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
+  const run = async (cmd, re, ms = 4000) => { await cdp("Input.insertText", { text: cmd }); await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" }); await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }); return !!(await until(async () => re.test(await screen()), ms)); };
+  await idle(); await key("`", "Backquote", 192, 2); await until(async () => /[$#%] ?$/m.test(await screen()));
+  got.chạy_lệnh = await run("echo sum=$((40+2))", /^sum=42$/m); got.đúng_thư_mục = await run("pwd -P", new RegExp("^" + dir.slice(0, 40).replace(/[/.]/g, "\\$&"), "m"));
+  const size = async () => js("[terms.get(termAtual).x.rows, terms.get(termAtual).x.cols].join(' ')");
+  got.đúng_cỡ = await run("stty size", new RegExp("^" + (await size()) + "$", "m")); const old = await size(); await js(`(document.querySelector('${W}').style.width = "480px", 1)`); await sleep(400); got.đổi_cỡ = (await size()) !== old && (await run("stty size", new RegExp("^" + (await size()) + "$", "m")));
+  got.sạch_biến = await run("env | grep -c '^VIVO_\\|^ELECTRON_'; echo done1", /^0\ndone1/m);
+  await run("cat -v", /cat -v/); await key("Escape", "Escape", 27); await cdp("Input.insertText", { text: "z" }); got.esc_vào_shell = !!(await until(async () => /\^\[z|\^\[/.test(await screen()), 2000)) && (await count(W)) === 1; await key("c", "KeyC", 67, 2);
+  got.xả_nhiều = await run("yes 0123456789 | head -c 4000000 | tail -c 5; echo flood-end", /flood-end\n(?!.*echo)[^]*[$#%]/, 15000);
+  await run("printf '\\033]0;<img src=q onerror=window.HACKED=1>\\007'", /printf/); got.tên_tab_an_toàn = !!(await until(async () => (await text(W + " .term-abas")).includes("<img"), 2000)) && (await js("window.HACKED ?? null")) === null;
+  await run("clear; echo to-claude", /^to-claude/m); await click(W + ' [data-a="manda"]'); got.đưa_vào_tin = await js(`entrada.value.includes("to-claude") && entrada.value.startsWith("From the terminal:")`); await js(`(entrada.value = "", ajustaAltura(), atualizaEnviar())`);
+  // đang chạy việc: bấm × lần đầu chỉ hỏi; đóng cửa sổ thì shell vẫn sống
+  await js("terms.get(termAtual).x.focus()"); await run("sleep 98765", /sleep 98765/); const alive = () => { try { return !!execFileSync("pgrep", ["-f", "sleep 98765"], { encoding: "utf8" }).trim(); } catch { return false; } };
+  await until(alive, 2000); await js("(janelinhas.get('terminal').fecha(), 1)"); await sleep(350); got.đóng_cửa_sổ_vẫn_chạy = alive() && (await js("terms.size")) === 1; await js("abreTerminal()"); await until(() => count(W + " .xterm"));
+  got.mở_lại_còn_chữ = /sleep 98765/.test(await screen()); await click(W + " [data-fecha]"); await sleep(300); got.hỏi_trước = alive() && /sleep is running/.test(await text("#banner")); await click(W + " [data-fecha]"); got.hết_tiến_trình = !!(await until(() => !alive(), 3000)) && (await js("terms.size")) === 0;
+  return [Object.values(got).every(Boolean), got];
+});
+await step("Browser: mở trang trên máy, trang bị cô lập, ảnh và lỗi console đưa được vào tin", async () => {
+  const W = '.janelinha.on[data-id="web"]', got = {}, hits = [], server = http.createServer((q, r) => { hits.push(q.url); r.setHeader("content-type", "text/html"); r.end(q.url === "/b" ? "<title>B</title>page b" : `<title>A</title><h1>page a</h1><a href="/b" target="_blank">b</a><script>console.error("boom <b>x</b>")</script>`); });
+  const listen = (p) => new Promise((r) => server.listen(p, "127.0.0.1", r)); await listen(0); const port = server.address().port, base = `http://localhost:${port}`;
+  const guest = (code) => js(`document.querySelector('${W} webview').executeJavaScript(${S(code)}, true).catch((e) => "ERR " + e.message)`), shows = (t) => until(async () => (await guest("document.body?.innerText ?? ''").catch(() => "")).includes(t), 5000);
+  try {
+    await idle(); await type(`/browser localhost:${port}`); await enter(); await until(() => count(W + " webview"), 3000); got.mở_trang = !!(await shows("page a"));
+    got.cô_lập = (await guest("[typeof window.vivo, typeof require, typeof process, typeof module].join()")) === "undefined,undefined,undefined,undefined";
+    got.không_quyền = (await guest("Notification.requestPermission()")) === "denied" && /NotAllowed|denied|NotFound/i.test(await guest("navigator.mediaDevices.getUserMedia({ video: true }).then(() => 'camera on', (e) => e.name)"));
+    got.đếm_lỗi = !!(await until(async () => /^1 error$/.test(await text(W + ' [data-a="erros"]')), 2000)); await click(W + ' [data-a="erros"]'); got.lỗi_vào_tin = await js(`entrada.value.includes("boom <b>x</b>") && entrada.value.includes(${S(base)})`); await js(`(entrada.value = "", ajustaAltura(), atualizaEnviar())`);
+    await click(W + ' [data-a="foto"]'); got.ảnh = !!(await until(() => js(`anexos.length === 1 && anexos[0].mime === "image/png" && anexos[0].dados.length > 2000`), 3000)); await js("(anexos = [], desenhaAnexos())");
+    await guest(`location.href = "file:///etc/hosts"`); await sleep(400); got.chặn_file = (await js(`document.querySelector('${W} webview').getURL()`)) === base + "/";
+    await guest("document.querySelector('a').click()"); got.cửa_sổ_mới_mở_tại_chỗ = !!(await shows("page b")) && !(await js("document.querySelector('.janelinha[data-id=web] [data-a=volta]').disabled")); await click(W + ' [data-a="volta"]'); got.quay_lại = !!(await shows("page a"));
+    // ⌘R trong trang chỉ tải lại trang đó, không tải lại cả app
+    await js("(window.MARK = 1, document.querySelector('.janelinha[data-id=web] webview').focus(), 1)"); const before = hits.length; await js(`document.querySelector('${W} webview').sendInputEvent({ type: "keyDown", keyCode: "R", modifiers: ["meta"] })`); got.tải_lại_trang = !!(await until(() => hits.length > before, 3000)) && (await js("window.MARK")) === 1;
+    // webview tự chế: hồ sơ khác hay file trên máy thì không gắn được
+    got.chỉ_đúng_hồ_sơ = await js(`Promise.all([["persist:web", "file:///etc/hosts"], ["persist:other", ${S(base)}], ["", ${S(base)}]].map(([p, u]) => new Promise((ok) => { const w = document.createElement("webview"); if (p) w.setAttribute("partition", p); w.src = u; w.addEventListener("dom-ready", () => { w.remove(); ok(false); }); document.body.append(w); setTimeout(() => { w.remove(); ok(true); }, 900); }))).then((l) => l.every(Boolean))`);
+    server.closeAllConnections(); await new Promise((r) => server.close(r)); await click(W + ' [data-a="recarrega"]'); got.báo_server_tắt = !!(await until(async () => /Nothing answers there/.test(await text(W + " .web-falha")), 3000)); await listen(port); await click(W + " .web-falha .btn"); got.thử_lại = !!(await until(async () => (await count(W + " .web-falha:not([hidden])")) === 0 && (await shows("page a")), 4000));
+    got.địa_chỉ = await js(`JSON.stringify(["3000", "localhost:3000/x", "192.168.1.5:80", "example.com/a", "javascript:alert(1)", "file:///etc/hosts", "two words", "data:text/html,x"].map(enderecoWeb))`) === JSON.stringify(["http://localhost:3000/", "http://localhost:3000/x", "http://192.168.1.5/", "https://example.com/a", null, null, null, null]);
+  } finally { await js("(janelinhas.get('web')?.fecha(), localStorage.removeItem('webUrl'), 1)"); server.closeAllConnections(); server.close(); await sleep(300); }
+  return [Object.values(got).every(Boolean), got];
+});
+await step("Files: giữ kiểu xuống dòng của dòng không sửa, ⌥↑ thuộc về khung soạn", async () => {
+  const file = path.join(fs.realpathSync(path.join(work, "project")), "mixed.txt"), area = '.janelinha.on[data-id="arquivos"] textarea.mem-texto', got = {};
+  const save = async (from, to) => { await js(`(() => { const a = document.querySelector(${S(area)}); a.value = a.value.replace(${S(from)}, ${S(to)}); a.oninput(); document.querySelector('.janelinha[data-id="arquivos"] [data-a="salva"]').click(); })()`); await until(() => js("rascunhos.size === 0"), 1500); return fs.readFileSync(file, "utf8"); };
+  fs.writeFileSync(file, "a\r\nb\nc\r\nd\re\r\n");
+  try {
+    await js(`(abreArquivos(), abreArq("mixed.txt"))`); await until(() => count(area));
+    const one = await save("b", "B"); got.sửa_một_dòng = one === "a\r\nB\nc\r\nd\re\r\n" || S(one); const two = await save("c", "c\nnew"); got.thêm_một_dòng = two === "a\r\nB\nc\r\nnew\r\nd\re\r\n" || S(two); const three = await save("a\n", ""); got.xóa_dòng_đầu = three === "B\nc\r\nnew\r\nd\re\r\n" || S(three);
+    got.vừa_xóa_vừa_thêm = await js(`JSON.stringify([comQuebras("a\\r\\nB\\nc\\r\\nd", "B\\nc\\nnew\\nd"), comQuebras("a\\r\\nb\\r\\n", "a\\nx\\ny\\n"), comQuebras("", "a\\nb"), comQuebras("a\\r\\nb\\n", "")])`) === S(["B\nc\r\nnew\r\nd", "a\r\nx\r\ny\r\n", "a\nb", ""]);
+    const up = (sel) => js(`(() => { const c = document.querySelector(${S(sel)}); c.focus(); const e = new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true, cancelable: true }); c.dispatchEvent(e); return e.defaultPrevented; })()`);
+    got.phím_của_khung_soạn = !(await up(area)); got.ô_tin_vẫn_nhảy = await up("#entrada");
+  } finally { await js("(rascunhos.clear(), janelinhas.get('arquivos')?.fecha(), 1)"); fs.rmSync(file, { force: true }); await sleep(300); }
+  return [Object.values(got).every((v) => v === true), got];
+});
+await step("Cửa sổ nổi: kéo ngang trang web không kẹt, ⌘W đóng cái đang dùng, địa chỉ gõ sớm vẫn mở", async () => {
+  const got = {}, server = http.createServer((q, r) => { r.setHeader("content-type", "text/html"); r.end(`<body style="height:2000px">page ${q.url}`); }); await new Promise((r) => server.listen(0, "127.0.0.1", r)); const base = `http://localhost:${server.address().port}`;
+  const mouse = (type, x, y, buttons = 1) => cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 }), on = (id) => count(`.janelinha.on[data-id="${id}"]`);
+  try {
+    await js(`(abreWeb("${base}/a"), vaiWeb("${base}/b"), 1)`).catch(() => {}); got.địa_chỉ_gõ_sớm = !!(await until(() => js(`document.querySelector("webview")?.getURL() === "${base}/b"`).catch(() => false), 3000));
+    await js(`(abreTerminal(), 1)`); await until(() => js("terms.size === 1 && !!termAtual")); await sleep(500);
+    await js(`(() => { Object.assign(janelinhas.get("web").el.style, { left: "10px", top: "10px", width: "640px", height: "480px" }); Object.assign(janelinhas.get("terminal").el.style, { left: "200px", top: "330px", width: "400px", height: "250px" }); })()`); await sleep(300);
+    const at = await js(`(() => { const r = document.querySelector('.janelinha[data-id="terminal"] header').getBoundingClientRect(); return { x: r.x + 90, y: r.y + 15 }; })()`), top = () => js(`janelinhas.get("terminal").el.offsetTop`), old = await top();
+    await mouse("mousePressed", at.x, at.y); for (let i = 1; i <= 10; i++) { await mouse("mouseMoved", at.x, at.y - 20 * i); await sleep(16); } await mouse("mouseReleased", at.x, at.y - 200, 0); await sleep(150);
+    got.kéo_được = Math.abs(old - (await top()) - 200) < 5; got.thả_là_thôi = (await count(".movendo")) === 0 && (await js(`getComputedStyle(document.querySelector("webview")).pointerEvents`)) !== "none";
+    await js(`(novoTerm(), 1)`); await until(() => js("terms.size === 2")); await sleep(500); const w = () => js("(terms.get(termAtual) && (terms.get(termAtual).avisado = true), fechaDaFrente(), 1)");
+    await w(); got.đóng_một_tab = !!(await until(() => js("terms.size === 1"), 1500)) && (await on("terminal")) === 1; got.con_trỏ_ở_lại = await js(`!!document.activeElement.closest('[data-id="terminal"]')`); if (!got.con_trỏ_ở_lại) return [false, got]; await w(); got.tab_cuối_đóng_cửa_sổ = !!(await until(async () => !(await on("terminal")), 1500));
+    await js(`(document.querySelector("webview").focus(), 1)`); await w(); got.đóng_trình_duyệt = !!(await until(async () => !(await on("web")), 1500));
+    const menu = fs.readFileSync(path.join(process.cwd(), "src/menu.js"), "utf8"); got.menu = !/viewMenu|reload/i.test(menu.replace(/\/\/.*/g, "")) && /Command\+W"/.test(menu);
+  } finally { await js("([...terms.keys()].forEach((i) => { vivo.termFecha(i); tiraTerm(i); }), janelinhas.get('web')?.fecha(), localStorage.removeItem('webUrl'), 1)"); server.closeAllConnections(); server.close(); await sleep(300); }
+  return [Object.values(got).every(Boolean), got];
+});
+await step("Cửa sổ nổi luôn nằm trọn trong vùng chat, cả khi mở bảng bên phải, và vẫn nhớ cỡ cũ", async () => {
+  const fits = () => js(`(() => { const a = document.querySelector('.janelinha.on[data-id="arquivos"]').getBoundingClientRect(), m = document.querySelector("main").getBoundingClientRect(); return { trái: a.left - m.left, phải: m.right - a.right, rộng: a.width }; })()`), got = {};
+  await js("(alternaInfo(false), abreArquivos(), 1)"); await sleep(700); const a = await fits(); await js("alternaInfo(true)"); await sleep(1000); const b = await fits(); await js("alternaInfo(false)"); await sleep(1000); const c = await fits();
+  got.lúc_đầu = a.trái >= 0 && a.phải >= 0; got.mở_bảng = b.trái >= 0 && b.phải >= 0 && b.rộng < a.rộng; got.nhớ_cỡ = c.rộng === a.rộng; await js("(janelinhas.get('arquivos').fecha(), 1)"); await sleep(300);
+  return [Object.values(got).every(Boolean), { ...got, a, b, c }];
 });
 await step("Open in Claude chuyển đúng cuộc trò chuyện sang app Claude, lỗi thì báo", async () => {
   const hand = async (id) => { const from = log().length; await js(`menuSessao(document.getElementById("nova"), sessoes.find((s) => s.id === ${S(id)}))`); await click('#menu [data-a="claude"]'); return until(() => last("desktop", from)); };

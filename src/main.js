@@ -14,6 +14,9 @@ import os from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { montaMenu } from "./menu.js";
 import { mudancas, diffDoArquivo, prDoRamo } from "./git.js";
+import { listaPasta, buscaArquivos, leArquivo, salvaArquivo, leTexto, salvaTexto } from "./arquivos.js";
+import { abreTerminal, escreveTerminal, medeTerminal, leuTerminal, fechaTerminal, ocupadoTerminal, fechaTerminais } from "./terminal.js";
+import { protegeWeb, fotoWeb } from "./web.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -525,7 +528,7 @@ function criarJanela(sessao) {
     title: config.visual?.nome || "Claudinho",
     // the traffic lights, 14 px high, centred in the 46 px top bar
     titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 },
-    webPreferences: { preload: path.join(here, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: !!process.env.VIVO_GRAVAR },
+    webPreferences: { preload: path.join(here, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true, offscreen: !!process.env.VIVO_GRAVAR },
   });
   // VIVO_GRAVAR="pasta" (tests and demo videos): the window renders offscreen
   // at 30 fps and, between "@@gravar:on" and "@@gravar:off" logged by the page,
@@ -560,6 +563,7 @@ function criarJanela(sessao) {
   const telaCheia = () => win.webContents.send("tela_cheia", win.isFullScreen());
   win.on("enter-full-screen", telaCheia); win.on("leave-full-screen", telaCheia);
   win.webContents.on("did-finish-load", telaCheia);
+  protegeWeb(win);
   win.loadFile(path.join(here, "renderer", "index.html"), sessao ? { query: { sessao } } : undefined);
   aplicaIcone();
   win.on("page-title-updated", (e) => { if (config.visual?.nome) { e.preventDefault(); win.setTitle(config.visual.nome); } });
@@ -698,18 +702,24 @@ ipcMain.handle("tarefa_saida", (e, id) => {
 // Instruction files can be read and saved here, but only the ones Claude Code
 // said it loads, and never over a version the person has not seen.
 const NAO_CARREGADO = { erro: "Claude Code doesn't load this file." };
-ipcMain.handle("memoria_ler", (e, caminho) => {
+const naMemoria = (faz) => async (e, caminho, ...resto) => {
   if (!J(e).memoria?.has(caminho)) return NAO_CARREGADO;
-  try { return { texto: fs.readFileSync(caminho, "utf8"), quando: fs.statSync(caminho).mtimeMs }; } catch (err) { return { erro: String(err?.message || err) }; }
-});
-ipcMain.handle("memoria_salvar", (e, caminho, texto, quando) => {
-  if (!J(e).memoria?.has(caminho)) return NAO_CARREGADO;
-  try {
-    if (fs.statSync(caminho).mtimeMs !== quando) return { erro: "the file changed on disk. Close this window and open it again to see the new version." };
-    fs.writeFileSync(caminho, String(texto));
-    return { quando: fs.statSync(caminho).mtimeMs };
-  } catch (err) { return { erro: String(err?.message || err) }; }
-});
+  try { return await faz(caminho, ...resto); } catch (err) { return { erro: String(err?.message || err) }; }
+};
+ipcMain.handle("memoria_ler", naMemoria(leTexto));
+ipcMain.handle("memoria_salvar", naMemoria(salvaTexto));
+// The Files window: only what is inside the project folder.
+ipcMain.handle("pasta_lista", (e, rel) => listaPasta(J(e).cwd, rel));
+ipcMain.handle("arquivo_busca", (e, termo) => buscaArquivos(J(e).cwd, termo, ambienteGit()).catch(() => []));
+ipcMain.handle("arquivo_ler", (e, rel) => leArquivo(J(e).cwd, rel));
+ipcMain.handle("term_abre", (e, id, colunas, linhas) => abreTerminal(e.sender, String(id), { cwd: J(e).cwd, colunas, linhas, env: ambienteGit() }));
+ipcMain.handle("term_escreve", (e, id, dados) => escreveTerminal(e.sender, id, dados));
+ipcMain.handle("term_mede", (e, id, colunas, linhas) => medeTerminal(e.sender, id, colunas, linhas));
+ipcMain.handle("term_lido", (e, id, n) => leuTerminal(e.sender, id, n));
+ipcMain.handle("term_fecha", (e, id) => fechaTerminal(e.sender, id));
+ipcMain.handle("term_ocupado", (e, id) => ocupadoTerminal(e.sender, id));
+ipcMain.handle("web_foto", (e, id) => fotoWeb(e.sender, id));
+ipcMain.handle("arquivo_salvar", (e, rel, texto, quando) => salvaArquivo(J(e).cwd, rel, texto, quando));
 // A side question (/btw): Claude Code answers from what the conversation holds,
 // without tools and without writing it down. The running turn can answer while
 // it works; if it ends first, the question goes to a query of its own.
@@ -1010,6 +1020,6 @@ app.whenReady().then(() => {
   // a click on the Dock icon
   app.on("activate", (_e, temVisivel) => { if (!temVisivel) mostraJanela(); });
 });
-app.on("will-quit", () => globalShortcut.unregisterAll());
+app.on("will-quit", () => { globalShortcut.unregisterAll(); fechaTerminais(); });
 // macOS: closing every window keeps the app alive (without a listener Electron quits)
 app.on("window-all-closed", () => {});
