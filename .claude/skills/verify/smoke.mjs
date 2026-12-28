@@ -149,9 +149,30 @@ await step("Mức effort theo đúng model, Ultracode gửi kèm và tắt khi s
     { got, bật: [on?.effort, on?.settings, on?.wait, label], lưu_lại: saved, cuộc_mới: [off?.settings, off?.wait, after] }];
 });
 await step("Nút Stop dừng được việc còn chạy nền sau khi Claude trả lời xong", async () => {
-  await send("verify:background"); await until(async () => (await text("#col"))?.includes("working in the background")); await sleep(500);
-  const running = await js("rodando"); await click("#enviar"); const stopped = await until(() => js("!rodando"), 4000);
-  return [running && !!stopped, { còn_chạy: running, đã_dừng: !!stopped }];
+  const got = {};
+  for (const t of ["verify:background", "verify:background replying"]) {
+    await click("#nova"); await send(t); await until(async () => (await text("#col"))?.includes("working in the background")); await sleep(500);
+    const running = await js("rodando"); await click("#enviar"); got[t] = running && !!(await until(() => js("!rodando"), 5000));
+    if (!got[t]) { await click("#enviar"); await idle(); } // bấm lần hai để các bước sau chạy được
+  }
+  return [Object.values(got).every(Boolean), got];
+});
+await step("Default ghi đúng model mà Claude Code sẽ dùng, và hỏi danh sách không chạy hook", async () => {
+  const flag = path.join(work, "claude.log.padrao"); fs.writeFileSync(flag, ""); const from = log().length;
+  await click(".escolha > .chip", 1); const says = await until(() => js(`(() => { const t = document.querySelector('.escolha-pop.modelos [data-v=""] small').innerText; return t.includes("Opus 8") && t; })()`), 3000);
+  await js("fechaEscolhas()"); const ultra = await js(`!document.querySelector(".esf-ultra .chave").disabled`), start = last("start", from);
+  fs.unlinkSync(flag); await js("carregaModelos()");
+  return [!!says && !ultra && /"disableAllHooks":true/.test(start?.settings), { default: says, ultracode: ultra, cài_đặt: start?.settings }];
+});
+await step("Nhân bản cuộc khác thì không mang Ultracode theo", async () => {
+  await js(`abreSessao(${S(KEEP)}, "keep me")`); await js("vivo.config({ ultracode: true })"); await sleep(200); const on = await js("ultracode");
+  const id = await js(`(async () => { const r = await vivo.ramificar(${S(EVIL)}, null, "copy", null); await abreSessao(r.id, r.titulo); return r.id; })()`); await sleep(200);
+  const copied = await js("ultracode"); await js("vivo.config({ ultracode: false })"); await js(`vivo.apagar(${S(id)})`); await click("#nova"); await js("carregaSessoes()");
+  return [on === true && copied === false, { trước: on, bản_sao: copied }];
+});
+await step("Thẻ xin quyền hiện đủ nội dung dài", async () => {
+  await send("verify:permission long"); await until(() => count(".perm .btn")); const shown = await js(`document.querySelector(".perm pre").textContent.includes("END")`);
+  await click(".perm .btn", -1); await idle(); return [shown, { thấy_đoạn_cuối: shown }];
 });
 await step("Khóa API được mã hóa, và chỉ dùng khi chọn đăng nhập bằng khóa", async () => {
   const KEY = "sk-ant-verify-khong-that"; await idle();

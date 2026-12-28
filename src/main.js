@@ -194,15 +194,20 @@ async function modelos(j) {
   const ac = new AbortController();
   let solta;
   const espera = new Promise((r) => (solta = r));
-  const q = query({ prompt: (async function* () { await espera; })(), options: { cwd: j.cwd, abortController: ac, persistSession: false, strictMcpConfig: true } });
+  const q = query({ prompt: (async function* () { await espera; })(), options: { cwd: j.cwd, abortController: ac, persistSession: false, strictMcpConfig: true, settings: { disableAllHooks: true } } });
   try {
     const lista = await q.supportedModels();
     const uso = (await q.getSettings?.().catch(() => null))?.applied;
     const niveis = (m) => m?.supportedEffortLevels || [];
+    const emUso = lista.find((m) => m.value !== "default" && m.resolvedModel === uso?.model);
+    // The "default" row names Claude Code's own default, but a model saved in
+    // the person's settings comes first: say the one that will run.
+    const padrao = (m) => ({ valor: "", resolve: uso?.model || m.resolvedModel || "", nome: "Default", antigo: false,
+      ...(!uso?.model || uso.model === m.resolvedModel ? { descricao: m.description || "", esforcos: niveis(m) } : { descricao: `${emUso?.displayName || uso.model} · From your Claude Code settings`, esforcos: emUso ? niveis(emUso) : null }) });
     return {
-      modelos: lista.map((m) => ({ valor: m.value === "default" ? "" : m.value, resolve: m.resolvedModel || "", nome: m.value === "default" ? "Default" : m.displayName, descricao: m.description || "", antigo: !!m.overflow, esforcos: niveis(m) })),
+      modelos: lista.map((m) => (m.value === "default" ? padrao(m) : { valor: m.value, resolve: m.resolvedModel || "", nome: m.displayName, descricao: m.description || "", antigo: !!m.overflow, esforcos: niveis(m) })),
       // refused on a model that could run it: workflows are turned off
-      semWorkflows: uso?.ultracodeAvailable === false && niveis(lista.find((m) => m.resolvedModel === uso.model)).includes("xhigh"),
+      semWorkflows: uso?.ultracodeAvailable === false && niveis(emUso).includes("xhigh"),
     };
   } finally { solta(); ac.abort(); q.return?.().catch(() => {}); }
 }
@@ -356,7 +361,11 @@ async function turno(j, texto, anexos) {
   ev({ tipo: "inicio", uuid: typeof prompt === "string" ? null : uuid });
   try {
     for await (const msg of q) {
-      if (msg.type === "result") j.atual.respondeu = true;
+      if (msg.type === "result") {
+        j.atual.respondeu = true;
+        // stopped while replying: what is still running a moment later is background work
+        if (j.atual.parando) setTimeout(() => ac.abort(), 1500);
+      }
       else if (msg.type === "stream_event" && !msg.parent_tool_use_id) j.atual.respondeu = false;
       if (msg.session_id && msg.session_id !== j.sessionId) { j.sessionId = msg.session_id; ev({ tipo: "sessao", id: j.sessionId }); }
       if (msg.type === "system" && msg.subtype === "thinking_tokens") {
@@ -601,7 +610,7 @@ ipcMain.handle("motion_ler", (_e, id) => { try { return JSON.parse(fs.readFileSy
 ipcMain.handle("motion_apagar", (_e, id) => { try { fs.unlinkSync(path.join(pastaMotion(), idMotion(id) + ".json")); return true; } catch { return false; } });
 // Interrupting ends Claude's reply, not the work it left in the background:
 // once it has replied, only closing Claude Code stops that.
-ipcMain.handle("parar", async (e) => { const a = J(e).atual; if (a?.respondeu) a.ac.abort(); else if (a) { try { await a.q.interrupt(); } catch { a.ac.abort(); } } });
+ipcMain.handle("parar", async (e) => { const a = J(e).atual; if (a?.respondeu) a.ac.abort(); else if (a) { a.parando = true; try { await a.q.interrupt(); } catch { a.ac.abort(); } } });
 ipcMain.handle("permissao", (_e, { id, decisao }) => {
   const p = pendentes.get(id); if (!p) return;
   pendentes.delete(id);
@@ -770,6 +779,7 @@ ipcMain.handle("ramificar", async (e, { id, uuid, titulo, cwd }) => {
   try {
     const dir = cwd && fs.existsSync(cwd) ? cwd : j.cwd;
     const r = await forkSession(origem, { dir, upToMessageId: uuid || undefined, title: titulo || undefined });
+    if (origem !== j.sessionId) desligaUltracode(j);
     j.cwd = dir; j.sessionId = r.sessionId;
     return { id: r.sessionId, titulo: titulo || "Branch", cwd: dir };
   } catch (e) { console.log("[ramificar]", e?.message || e); return null; }

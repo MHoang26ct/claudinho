@@ -23,7 +23,9 @@ const models = [
   model("claude-opus-8", "claude-opus-8", "Opus 8", "For complex work", ["low", "medium", "high", "max"], { overflow: true }),
   model("claude-haiku-7", "claude-haiku-7", "Haiku 7", "Fastest for quick answers", [], { overflow: true }),
 ];
-let background = false;
+// File <VERIFY_LOG>.padrao: cài đặt Claude Code của người dùng đã chọn sẵn Opus 8, dòng "default" thì vẫn ghi Opus 9.1 như bản thật
+const chosen = fs.existsSync(process.env.VERIFY_LOG + ".padrao");
+let background = false, endReply = null;
 
 const waiting = new Map();
 const ask = (tool_name, input) => new Promise((resolve) => {
@@ -44,7 +46,7 @@ async function turn(text) {
   log({ kind: "message", text, session });
   out({ type: "system", subtype: "init", cwd: process.cwd(), model: "claude-gia", permissionMode: arg("--permission-mode") || "default", tools: [], mcp_servers: [], slash_commands: [], apiKeySource: "none", output_style: "default", skills: [], plugins: [], claude_code_version: "2.1.999", ...base() });
   if (text.startsWith("verify:permission")) {
-    const r = await ask("Bash", { command: "rm -rf /tmp/verify-khong-co-that" });
+    const r = text.endsWith("long") ? await ask("Workflow", { script: "x".repeat(8000) + "END" }) : await ask("Bash", { command: "rm -rf /tmp/verify-khong-co-that" });
     log({ kind: "decision", text, behavior: r?.behavior });
     say(`decision: ${r?.behavior}`);
   } else if (text.startsWith("verify:question")) {
@@ -55,6 +57,7 @@ async function turn(text) {
   else if (text.startsWith("verify:hang")) return;
   else if (text.startsWith("verify:background")) { // trả lời xong nhưng workflow còn chạy nền: không bao giờ báo "idle"
     background = true; out({ type: "system", subtype: "session_state_changed", state: "running", ...base() }); say("working in the background");
+    if (text.endsWith("replying")) await new Promise((r) => (endReply = r)); // còn đang trả lời cho tới khi bị ngắt
   }
   else say(`echo ${text}`);
   out({ type: "result", subtype: "success", is_error: false, duration_ms: 5, duration_api_ms: 5, num_turns: 1, result: "ok", total_cost_usd: 0, usage: { input_tokens: 10, output_tokens: 5 }, modelUsage: {}, permission_denials: [], ...base() });
@@ -62,7 +65,7 @@ async function turn(text) {
 
 const answers = {
   initialize: { commands: [{ name: "compact", description: "Compact the conversation", argumentHint: "" }], agents: [], output_style: "default", available_output_styles: ["default"], models, account: {}, pid: process.pid },
-  get_settings: { applied: { model: "claude-opus-9-1", effort: "medium", ultracode: false, ultracodeAvailable: true } },
+  get_settings: { applied: { model: chosen ? "claude-opus-8" : "claude-opus-9-1", effort: "medium", ultracode: false, ultracodeAvailable: !chosen } },
   mcp_status: { mcpServers: [{ name: "claudinho", status: "connected" }] },
   get_context_usage: { totalTokens: 21000, maxTokens: 200000, percentage: 10.5, model: "claude-gia", categories: [{ name: "Messages", tokens: 21000, color: "blue" }], memoryFiles: [] },
   get_usage: { subscription_type: "pro", rate_limits_available: true, rate_limits: { five_hour: { utilization: 42, resets_at: new Date(Date.now() + 5400e3).toISOString() }, seven_day: { utilization: 17, resets_at: new Date(Date.now() + 3 * 864e5).toISOString() } }, session: { total_cost_usd: 0, total_lines_added: 0, total_lines_removed: 0, total_api_duration_ms: 0 } },
@@ -73,6 +76,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   if (m.type === "control_request") {
     if (!["initialize", "mcp_message"].includes(m.request.subtype)) log({ kind: "control", subtype: m.request.subtype });
     out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: answers[m.request.subtype] || {} } });
+    if (m.request.subtype === "interrupt") endReply?.();
     if (m.request.subtype === "interrupt" && !background) process.exit(0); // như bản thật: ngắt lượt không dừng việc chạy nền
   } else if (m.type === "control_response") {
     waiting.get(m.response.request_id)?.(m.response.response); waiting.delete(m.response.request_id);
