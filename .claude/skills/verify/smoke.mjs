@@ -333,6 +333,32 @@ await step("Files: duyệt, tìm, sửa file dự án; không ra ngoài thư m�
   } finally { await js("(rascunhos.clear(), janelinhas.get('arquivos')?.fecha(), 1)"); for (const n of new Set(seen)) fs.rmSync(f(n), { recursive: true, force: true }); await sleep(300); }
   return [Object.values(got).every(Boolean), got];
 });
+await step("Terminal: shell thật đúng thư mục, đúng cỡ, Esc không đóng cửa sổ, đóng tab thì hết tiến trình", async () => {
+  const dir = fs.realpathSync(path.join(work, "project")), W = '.janelinha.on[data-id="terminal"]', got = {};
+  const screen = () => js(`(() => { const b = terms.get(termAtual)?.x.buffer.active; return b ? Array.from({ length: b.length }, (_, i) => b.getLine(i).translateToString(true)).join("\\n") : ""; })()`);
+  const key = async (key, code, vk, modifiers = 0) => { for (const type of ["rawKeyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
+  const run = async (cmd, re, ms = 4000) => { await cdp("Input.insertText", { text: cmd }); await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" }); await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }); return !!(await until(async () => re.test(await screen()), ms)); };
+  await idle(); await key("`", "Backquote", 192, 2); await until(async () => /[$#%] ?$/m.test(await screen()));
+  got.chạy_lệnh = await run("echo sum=$((40+2))", /^sum=42$/m); got.đúng_thư_mục = await run("pwd -P", new RegExp("^" + dir.slice(0, 40).replace(/[/.]/g, "\\$&"), "m"));
+  const size = async () => js("[terms.get(termAtual).x.rows, terms.get(termAtual).x.cols].join(' ')");
+  got.đúng_cỡ = await run("stty size", new RegExp("^" + (await size()) + "$", "m")); const old = await size(); await js(`(document.querySelector('${W}').style.width = "480px", 1)`); await sleep(400); got.đổi_cỡ = (await size()) !== old && (await run("stty size", new RegExp("^" + (await size()) + "$", "m")));
+  got.sạch_biến = await run("env | grep -c '^VIVO_\\|^ELECTRON_'; echo done1", /^0\ndone1/m);
+  await run("cat -v", /cat -v/); await key("Escape", "Escape", 27); await cdp("Input.insertText", { text: "z" }); got.esc_vào_shell = !!(await until(async () => /\^\[z|\^\[/.test(await screen()), 2000)) && (await count(W)) === 1; await key("c", "KeyC", 67, 2);
+  got.xả_nhiều = await run("yes 0123456789 | head -c 4000000 | tail -c 5; echo flood-end", /flood-end\n(?!.*echo)[^]*[$#%]/, 15000);
+  await run("printf '\\033]0;<img src=q onerror=window.HACKED=1>\\007'", /printf/); got.tên_tab_an_toàn = !!(await until(async () => (await text(W + " .term-abas")).includes("<img"), 2000)) && (await js("window.HACKED ?? null")) === null;
+  await run("clear; echo to-claude", /^to-claude/m); await click(W + ' [data-a="manda"]'); got.đưa_vào_tin = await js(`entrada.value.includes("to-claude") && entrada.value.startsWith("From the terminal:")`); await js(`(entrada.value = "", ajustaAltura(), atualizaEnviar())`);
+  // đang chạy việc: bấm × lần đầu chỉ hỏi; đóng cửa sổ thì shell vẫn sống
+  await js("terms.get(termAtual).x.focus()"); await run("sleep 98765", /sleep 98765/); const alive = () => { try { return !!execFileSync("pgrep", ["-f", "sleep 98765"], { encoding: "utf8" }).trim(); } catch { return false; } };
+  await until(alive, 2000); await js("(janelinhas.get('terminal').fecha(), 1)"); await sleep(350); got.đóng_cửa_sổ_vẫn_chạy = alive() && (await js("terms.size")) === 1; await js("abreTerminal()"); await until(() => count(W + " .xterm"));
+  got.mở_lại_còn_chữ = /sleep 98765/.test(await screen()); await click(W + " [data-fecha]"); await sleep(300); got.hỏi_trước = alive() && /sleep is running/.test(await text("#banner")); await click(W + " [data-fecha]"); got.hết_tiến_trình = !!(await until(() => !alive(), 3000)) && (await js("terms.size")) === 0;
+  return [Object.values(got).every(Boolean), got];
+});
+await step("Cửa sổ nổi luôn nằm trọn trong vùng chat, cả khi mở bảng bên phải, và vẫn nhớ cỡ cũ", async () => {
+  const fits = () => js(`(() => { const a = document.querySelector('.janelinha.on[data-id="arquivos"]').getBoundingClientRect(), m = document.querySelector("main").getBoundingClientRect(); return { trái: a.left - m.left, phải: m.right - a.right, rộng: a.width }; })()`), got = {};
+  await js("(alternaInfo(false), abreArquivos(), 1)"); await sleep(700); const a = await fits(); await js("alternaInfo(true)"); await sleep(1000); const b = await fits(); await js("alternaInfo(false)"); await sleep(1000); const c = await fits();
+  got.lúc_đầu = a.trái >= 0 && a.phải >= 0; got.mở_bảng = b.trái >= 0 && b.phải >= 0 && b.rộng < a.rộng; got.nhớ_cỡ = c.rộng === a.rộng; await js("(janelinhas.get('arquivos').fecha(), 1)"); await sleep(300);
+  return [Object.values(got).every(Boolean), { ...got, a, b, c }];
+});
 await step("Open in Claude chuyển đúng cuộc trò chuyện sang app Claude, lỗi thì báo", async () => {
   const hand = async (id) => { const from = log().length; await js(`menuSessao(document.getElementById("nova"), sessoes.find((s) => s.id === ${S(id)}))`); await click('#menu [data-a="claude"]'); return until(() => last("desktop", from)); };
   await idle(); const good = await hand(KEEP), says = await until(() => js(`(() => { const b = document.getElementById("banner"); return b.classList.contains("on") && b.textContent.includes("Claude app") && b.textContent; })()`));

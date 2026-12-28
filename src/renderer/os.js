@@ -49,7 +49,7 @@ function janelinha(id, titulo, { largura = 420, altura = null, aoFechar } = {}) 
   });
   // the size it was left at (the corner handle is CSS resize)
   let timerTam = 0;
-  new ResizeObserver(() => { clearTimeout(timerTam); timerTam = setTimeout(() => { if (el.isConnected && el.classList.contains("on")) try { localStorage.setItem("jl:tam:" + id, JSON.stringify({ w: el.offsetWidth, h: el.style.height ? el.offsetHeight : null })); } catch {} }, 300); }).observe(el);
+  new ResizeObserver(() => { clearTimeout(timerTam); timerTam = setTimeout(() => { if (el.isConnected && el.classList.contains("on")) try { localStorage.setItem("jl:tam:" + id, JSON.stringify({ w: parseFloat(el.style.width), h: el.style.height ? el.offsetHeight : null })); } catch {} }, 300); }).observe(el);
   traz(el);
   return j;
 }
@@ -59,7 +59,8 @@ function cabeNaTela(el) {
   el.style.left = Math.max(8, Math.min(el.offsetLeft, r.width - el.offsetWidth - 8)) + "px";
   el.style.top = Math.max(8, Math.min(el.offsetTop, r.height - Math.min(el.offsetHeight, r.height - 16) - 8)) + "px";
 }
-addEventListener("resize", () => janelinhas.forEach((j) => cabeNaTela(j.el)));
+// (the area also shrinks when the panel on the right opens)
+new ResizeObserver(() => janelinhas.forEach((j) => cabeNaTela(j.el))).observe(document.querySelector("main"));
 // after every window type has registered how to open itself, the pinned ones come back
 setTimeout(() => fixasJ.forEach((id) => ABRE_JANELINHA[id]?.()), 1500);
 let zTopo = 20;

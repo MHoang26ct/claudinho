@@ -3,7 +3,7 @@
 // at and tried without Claude Code. Inside the app `window.vivo` already
 // exists and this does nothing.
 if (!window.vivo) {
-  const ouvintes = [];
+  const ouvintes = [], ouvintesTerm = [];
   const emite = (ev) => ouvintes.forEach((f) => f(ev));
   const espera = (ms) => new Promise((r) => setTimeout(r, ms));
   const resposta = "Sure! I looked at the project and found **three things** to improve:\n\n1. `index.html` loads the fonts without `preconnect`.\n2. The images have no `loading=\"lazy\"`.\n3. Two images are missing an `alt`.\n\n```js\nconst img = document.querySelector('img');\nimg.loading = 'lazy';\n```\n\nWant me to apply the fixes?";
@@ -98,6 +98,10 @@ if (!window.vivo) {
     arquivoBusca: async (t) => ["src/cart.js", "src/cart.test.js", "package.json"].filter((c) => c.includes(t.toLowerCase())),
     arquivoLer: async (rel) => ({ caminho: "/Users/you/projects/example/" + rel, texto: "const key = 'cart';\n", quando: 1 }),
     arquivoSalvar: async () => ({ quando: 2 }),
+    termAbre: async (id) => { setTimeout(() => ouvintesTerm.forEach((f) => f({ id, dados: "example % " })), 200); return { shell: "zsh" }; },
+    termEscreve: async (id, dados) => ouvintesTerm.forEach((f) => f({ id, dados: dados === "\r" ? "\r\nexample % " : dados })),
+    termMede: async () => {}, termLido: async () => {}, termFecha: async () => {}, termOcupado: async () => null,
+    aoTerminal: (f) => ouvintesTerm.push(f),
     abrirNoClaude: async () => ({ ok: true }),
     janelaNova: async () => {},
     painel: async () => ({ ambiente: { computador: "My Mac", pasta: "/Users/you/projects/example", ramo: "main", modelo: "claude-opus-5-5" }, contexto: { total: 98000, max: 1000000, pct: 9.8, categorias: [{ nome: "Messages", tokens: 52000, tipo: "used" }, { nome: "System tools", tokens: 25500, tipo: "used" }, { nome: "MCP tools", tokens: 9000, tipo: "used" }, { nome: "System prompt", tokens: 9800, tipo: "used" }, { nome: "Skills", tokens: 1700, tipo: "used" }, { nome: "Free space", tokens: 869000, tipo: "free" }, { nome: "MCP tools (deferred)", tokens: 330000, tipo: "deferred" }] }, conectores: [{ nome: "claudinho", estado: "connected" }, { nome: "outframe-assets", estado: "connected" }, { nome: "vercel", estado: "needs-auth" }] }),

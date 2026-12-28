@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { montaMenu } from "./menu.js";
 import { mudancas, diffDoArquivo, prDoRamo } from "./git.js";
 import { listaPasta, buscaArquivos, leArquivo, salvaArquivo, leTexto, salvaTexto } from "./arquivos.js";
+import { abreTerminal, escreveTerminal, medeTerminal, leuTerminal, fechaTerminal, ocupadoTerminal, fechaTerminais } from "./terminal.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -709,6 +710,12 @@ ipcMain.handle("memoria_salvar", naMemoria(salvaTexto));
 ipcMain.handle("pasta_lista", (e, rel) => listaPasta(J(e).cwd, rel));
 ipcMain.handle("arquivo_busca", (e, termo) => buscaArquivos(J(e).cwd, termo, ambienteGit()).catch(() => []));
 ipcMain.handle("arquivo_ler", (e, rel) => leArquivo(J(e).cwd, rel));
+ipcMain.handle("term_abre", (e, id, colunas, linhas) => abreTerminal(e.sender, String(id), { cwd: J(e).cwd, colunas, linhas, env: ambienteGit() }));
+ipcMain.handle("term_escreve", (e, id, dados) => escreveTerminal(e.sender, id, dados));
+ipcMain.handle("term_mede", (e, id, colunas, linhas) => medeTerminal(e.sender, id, colunas, linhas));
+ipcMain.handle("term_lido", (e, id, n) => leuTerminal(e.sender, id, n));
+ipcMain.handle("term_fecha", (e, id) => fechaTerminal(e.sender, id));
+ipcMain.handle("term_ocupado", (e, id) => ocupadoTerminal(e.sender, id));
 ipcMain.handle("arquivo_salvar", (e, rel, texto, quando) => salvaArquivo(J(e).cwd, rel, texto, quando));
 // A side question (/btw): Claude Code answers from what the conversation holds,
 // without tools and without writing it down. The running turn can answer while
@@ -1010,6 +1017,6 @@ app.whenReady().then(() => {
   // a click on the Dock icon
   app.on("activate", (_e, temVisivel) => { if (!temVisivel) mostraJanela(); });
 });
-app.on("will-quit", () => globalShortcut.unregisterAll());
+app.on("will-quit", () => { globalShortcut.unregisterAll(); fechaTerminais(); });
 // macOS: closing every window keeps the app alive (without a listener Electron quits)
 app.on("window-all-closed", () => {});

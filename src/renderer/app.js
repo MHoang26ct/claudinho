@@ -326,6 +326,7 @@ const LOCAIS = [
   { nome: "memory", descricao: "See and edit the instructions Claude reads" },
   { nome: "status", descricao: "Folder, branch, model and connectors" },
   { nome: "files", descricao: "Browse and edit the project's files" },
+  { nome: "terminal", descricao: "Your own shell in the project folder" },
   { nome: "help", descricao: "Keyboard shortcuts" },
 ].map((c) => ({ ...c, local: true }));
 // Claude Code refuses these outside its terminal; the app has its own way to do
@@ -345,6 +346,7 @@ const ACOES_LOCAIS = {
   memory: () => mostraSecao("memoria"),
   status: () => mostraSecao("ambiente"),
   files: () => abreArquivos(),
+  terminal: () => abreTerminal(),
   help: () => abreAtalhos(),
 };
 const ACEITA_TEXTO = { btw: /./, resume: /./, branch: /./, plan: /./, copy: /^\s*[1-9]\d*\s*$/ };
@@ -1359,7 +1361,7 @@ function avisaSistema(titulo, corpo) {
 // ---- shortcuts ---------------------------------------------------------------------------
 function abreAtalhos() {
   const A = [["Enter", "Send (joins the queue while Claude is working)"], ["⇧ Enter", "New line"], ["/", "App and Claude Code commands"], ["⌘ N", "New conversation"], ["⇧ ⌘ N", "New window"], ["⌘ K", "Search conversations"],
-    ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide details"], ["⌘ ;", "Ask a side question"], ["⇧ ⌘ E", "Project files"], ["⌥ ↑ / ↓", "Jump between your messages"], ["⌘ V", "Paste an image as an attachment"], ["Esc", "Close menus and panels"], ["⌘ /", "This list"], ["⇧ ⌘ Space", "Show Claudinho from anywhere"]];
+    ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide details"], ["⌘ ;", "Ask a side question"], ["⇧ ⌘ E", "Project files"], ["⌃ `", "Terminal"], ["⌥ ↑ / ↓", "Jump between your messages"], ["⌘ V", "Paste an image as an attachment"], ["Esc", "Close menus and panels"], ["⌘ /", "This list"], ["⇧ ⌘ Space", "Show Claudinho from anywhere"]];
   creditosCaixa.innerHTML = `<div class="cred-topo"><span class="marca"><b>Shortcuts</b></span><button class="icone" id="fechaCreditos" title="Close (Esc)">${ICONE.erro}</button></div>
     <section class="atalhos">${A.map(([k, d]) => `<div><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join("")}</section>`;
   creditosCaixa.querySelector("#fechaCreditos").onclick = fechaCreditos;

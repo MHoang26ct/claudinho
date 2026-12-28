@@ -25,7 +25,7 @@ function secao(id, titulo, extra, corpo) {
   const aberta = abertas.has(id);
   return `<section class="info-sec${aberta ? " aberta" : ""}" data-sec="${id}"><button class="info-cab">${esc(titulo)}${svg('<path d="m8 10 4 4 4-4"/>')}<span class="info-extra">${extra || ""}</span></button><div class="info-corpo">${corpo}</div></section>`;
 }
-const JANELAS_INFO = [["arquivos", "Files", ICONE.pasta]];
+const JANELAS_INFO = [["arquivos", "Files", ICONE.pasta], ["terminal", "Terminal", svg('<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 9 3 3-3 3M12.5 15H17"/>')]];
 let dados = null, carregando = false, deNovo = false;
 async function atualizaInfo() {
   if (!document.body.classList.contains("info-aberta")) return;
