@@ -7,34 +7,34 @@
 
 // What he says when touched, grabbed or dropped. Plenty, so it rarely repeats.
 const FALAS_TOQUE = [
-  "oi!", "ei, faz cócegas", "tô trabalhando aqui, viu?", "clica de novo que eu pulo", "bora codar?", "eu sou o Clawd, prazer",
-  "já salvou o arquivo?", "commitou hoje?", "isso aí é bug ou feature?", "o Claude tá de olho, e eu também", "pixel por pixel a gente chega lá",
-  "café ou chá?", "pode me arrastar, eu deixo", "psiu: Ctrl + K busca nas conversas", "eu durmo quando o plano acaba, sabia?",
-  "minhas pernas são 4 pixels, respeita", "já tomou água hoje?", "um dia eu ganho braços de verdade", "laranja é minha cor favorita",
-  "tá ficando bonito esse projeto", "funciona na minha máquina", "rodou de primeira? desconfia", "ponto e vírgula salva vidas",
-  "eu adoro quando o teste passa", "git push e reza", "quer que eu chame o Claude?", "tô aqui do lado, qualquer coisa",
-  "contexto enchendo? manda um /compact", "eu vi esse console.log aí", "sabia que eu aceno pro mouse?", "olha o fundo mexendo",
-  "esse tema combina com você", "hoje é dia de refatorar?", "eu não mordo, só piso", "boop", "tá, tá, eu pulo", "hehe",
-  "uau, que clique", "você clica bonito", "bugs têm medo de mim", "o Claude escreve, eu torço", "segura a emoção",
-  "e se a gente fizesse um tema novo?", "Ctrl + Z não funciona em mim", "esse código tá cheiroso", "tô de plantão",
-  "lembra de descansar a vista", "20 minutos de tela, 20 segundos olhando longe", "eu sou feito de quadradinhos",
-  "meu sonho é virar sticker", "você é meu humano favorito", "a gente forma uma dupla e tanto", "isso é um easter egg? talvez",
-  "já reparou que eu pisco?", "ai, meu pixel", "sim, eu sei dançar (não sei)", "deploy na sexta? coragem",
-  "último pulo… mentira", "me joga lá pro alto!", "o README agradece um carinho", "um teste a mais nunca matou ninguém",
-  "nome de variável bom é meio caminho andado", "sabia que dá pra pedir tema pro Claude?", "eu também ouço a música do tema",
-  "quando o Claude pensa, o fundo pensa junto", "posso ficar aqui olhando você codar?", "essa pasta tem cara de projeto grande",
-  "tô torcendo pro build passar", "se travar, respira e lê o erro", "meu nome vem de Claude + claw. eu acho.",
-  "um dia vou ter chapéu de festa", "pergunta pro Claude, ele sabe tudo… quase", "eu guardo segredo de commit",
+  "hi!", "hey, that tickles", "i'm working here, ok?", "click again, i'll jump", "wanna code?", "i'm Clawd, nice to meet you",
+  "did you save the file?", "committed today?", "is that a bug or a feature?", "Claude's watching. so am i", "pixel by pixel, we'll get there",
+  "coffee or tea?", "go on, drag me around", "psst: ⌘ K searches your chats", "i nap when the plan runs out",
+  "my legs are 4 pixels, be nice", "had some water today?", "one day i'll have real arms", "orange is my favorite color",
+  "this project's looking good", "works on my machine", "ran first try? suspicious", "semicolons save lives",
+  "i love a green test", "git push and pray", "want me to call Claude?", "i'm right here if you need me",
+  "context filling up? try /compact", "i saw that console.log", "did you know i wave back?", "look at that background go",
+  "this theme suits you", "is it refactor day?", "i don't bite, i just stomp", "boop", "ok, ok, i'm jumping", "hehe",
+  "wow, what a click", "you click beautifully", "bugs are scared of me", "Claude types, i cheer", "easy there, tiger",
+  "what if we made a new theme?", "⌘ Z doesn't work on me", "mmm, fresh code smell", "i'm on call",
+  "remember to rest your eyes", "20 minutes of screen, 20 seconds looking far away", "i'm made of tiny squares",
+  "i dream of being a sticker", "you're my favorite human", "we make a pretty great team", "is this an easter egg? maybe",
+  "noticed that i blink?", "ow, my pixel", "yes, i can dance (i can't)", "deploying on friday? bold",
+  "last jump… just kidding", "throw me way up high!", "the README could use some love", "one more test never hurt anyone",
+  "naming things: still hard", "you can ask Claude for a theme", "i hear the theme's music too",
+  "when Claude thinks, the background thinks too", "can i stay and watch you code?", "this folder smells like a big project",
+  "rooting for your build", "stuck? breathe, read the error", "my name is Claude + claw. i think.",
+  "one day i'll get a party hat", "ask Claude, he knows everything… almost", "your commit secrets are safe with me",
 ];
-const FALAS_PEGO = ["ei! me põe no chão", "uaaa", "tô voando!", "cuidado comigo", "mais alto!", "isso é seguro?", "wheee", "segura firme!"];
-const FALAS_CAI = ["ufa…", "tô bem, tô bem", "aterrissagem perfeita", "ai", "de novo!", "foi de propósito", "10 pra essa queda"];
+const FALAS_PEGO = ["hey! put me down", "waaah", "i'm flying!", "careful with me", "higher!", "is this safe?", "wheee", "hold on tight!"];
+const FALAS_CAI = ["phew…", "i'm ok, i'm ok", "perfect landing", "ow", "again!", "i meant to do that", "10/10 for that fall"];
 function falasDaHora() {
   const h = new Date().getHours();
-  if (h >= 5 && h < 12) return ["bom dia! café primeiro", "manhã produtiva, hein"];
-  if (h >= 12 && h < 14) return ["já almoçou?", "hora do almoço, eu vigio aqui"];
-  if (h >= 18 && h < 24) return ["trabalhando até tarde?", "boa noite! só mais um commit?"];
-  if (h < 5) return ["madrugada codando? respeito", "vai dormir… depois desse bug"];
-  return ["tarde produtiva?", "bora que hoje rende"];
+  if (h >= 5 && h < 12) return ["morning! coffee first", "productive morning, huh"];
+  if (h >= 12 && h < 14) return ["had lunch yet?", "lunchtime! i'll keep watch"];
+  if (h >= 18 && h < 24) return ["working late?", "evening! just one more commit?"];
+  if (h < 5) return ["coding at this hour? respect", "go to bed… after this bug"];
+  return ["productive afternoon?", "let's ship something"];
 }
 
 const Clawd = (() => {
@@ -52,15 +52,15 @@ const Clawd = (() => {
   const PW = 4, PH = 8, W = 16 * PW, H = 5 * PH, MARGEM = 18;   // drawing area around him
   const cv = document.createElement("canvas"), balao = document.createElement("div"), caixa = document.createElement("div");
   caixa.className = "clawd"; balao.className = "clawd-balao"; caixa.append(balao, cv);
-  caixa.title = "Clawd: clique, ou arraste";
+  caixa.title = "Clawd: click him, or drag him";
   const dpr = Math.min(2, devicePixelRatio || 1), CW = W + MARGEM * 2, CH = H + MARGEM * 2;
   cv.width = CW * dpr; cv.height = CH * dpr; cv.style.width = CW + "px"; cv.style.height = CH + "px";
   const ctx = cv.getContext("2d");
   document.querySelector("main").append(caixa);
 
   let estado = "parado", desde = performance.now(), pulo = 0, tremor = 0, piscaAte = 0, proxPisca = performance.now() + 2500, olhar = 0, mouseX = null, ligado = true;
-  const FALAS = { pensando: ["pensando…"], escrevendo: ["escrevendo…"], esperando: ["preciso de você"], erro: ["algo deu errado"], pronto: ["pronto"] };
-  const VERBO = { Read: "lendo…", Glob: "procurando…", Grep: "buscando…", Edit: "editando…", MultiEdit: "editando…", Write: "escrevendo arquivo…", Bash: "rodando comando…", PowerShell: "rodando comando…", WebFetch: "lendo a web…", WebSearch: "pesquisando…", Task: "chamando ajuda…", Agent: "chamando ajuda…", TodoWrite: "planejando…" };
+  const FALAS = { pensando: ["thinking…"], escrevendo: ["writing…"], esperando: ["i need you"], erro: ["something broke"], pronto: ["done"] };
+  const VERBO = { Read: "reading…", Glob: "looking…", Grep: "searching…", Edit: "editing…", MultiEdit: "editing…", Write: "writing a file…", Bash: "running a command…", PowerShell: "running a command…", WebFetch: "reading the web…", WebSearch: "researching…", Task: "calling for help…", Agent: "calling for help…", TodoWrite: "planning…" };
   let timerBalao = null;
   function fala(texto, ms = 0) {
     clearTimeout(timerBalao);
@@ -78,7 +78,7 @@ const Clawd = (() => {
     if (e === "parado") { estado = "parado"; if (detail.terminou) { pulo = performance.now(); fala(sorteia(FALAS.pronto), 2200); } else fala(""); return; }
     estado = e;
     if (e === "erro") { tremor = performance.now(); fala(FALAS.erro[0], 1800); }
-    else if (e === "ferramenta") fala(VERBO[detail.nome] || (detail.nome?.startsWith("mcp__claudinho__") ? "mexendo no visual…" : "trabalhando…"));
+    else if (e === "ferramenta") fala(VERBO[detail.nome] || (detail.nome?.startsWith("mcp__claudinho__") ? "restyling…" : "working…"));
     else fala(sorteia(FALAS[e] || ["…"]));
   });
   addEventListener("mousemove", (e) => (mouseX = e.clientX));
@@ -123,9 +123,9 @@ const Clawd = (() => {
     const agora = performance.now();
     cliques = cliques.filter((t) => agora - t < 1300); cliques.push(agora);
     const n = cliques.length;
-    if (n === 4) return fala("calma, calma!", 1600);
-    if (n === 7) return fala("vou contar pro Claude…", 1800);
-    if (n >= 10) { cliques = []; giro = agora; return fala("ok, você venceu. olha meu giro!", 2200); }
+    if (n === 4) return fala("easy, easy!", 1600);
+    if (n === 7) return fala("i'm telling Claude…", 1800);
+    if (n >= 10) { cliques = []; giro = agora; return fala("ok, you win. watch me spin!", 2200); }
     if (n > 1) return;
     if (Math.random() < 0.25 && window.clawdConversa?.(true)) return;
     fala(sorteia([...FALAS_TOQUE, ...falasDaHora()]), 2600);
@@ -275,7 +275,7 @@ function clawdGrande(cv) {
   const FRASES = [...FALAS_TOQUE, ...falasDaHora()];
   const mexe = (e) => { mx = e.clientX; my = e.clientY; ultimoMov = performance.now(); };
   addEventListener("pointermove", mexe);
-  cv.addEventListener("pointerenter", () => { dentro = true; fala("oi", 1200); });
+  cv.addEventListener("pointerenter", () => { dentro = true; fala("hi", 1200); });
   cv.addEventListener("pointerleave", () => (dentro = false));
   cv.addEventListener("click", () => {
     pulo = performance.now(); fala(FRASES[Math.floor(Math.random() * FRASES.length)], 2400);
@@ -329,7 +329,7 @@ new MutationObserver(() => document.querySelectorAll("canvas.clawd-grande").forE
 document.querySelectorAll("canvas.clawd-grande").forEach(clawdGrande);
 
 // The companion greets the pointer too (not while he is talking).
-document.querySelector(".clawd")?.addEventListener("pointerenter", () => { if (!document.querySelector(".clawd-balao.on")) Clawd.fala("oi", 1000); });
+document.querySelector(".clawd")?.addEventListener("pointerenter", () => { if (!document.querySelector(".clawd-balao.on")) Clawd.fala("hi", 1000); });
 
 // ---- Clawd talks ------------------------------------------------------------------------
 // While Claude is idle he chimes in every couple of minutes: something about
@@ -337,29 +337,30 @@ document.querySelector(".clawd")?.addEventListener("pointerenter", () => { if (!
 // about the app, or recent news (one quick web search a day, cached). A click
 // on him brings the next one at once. Never while the person is typing.
 const CURIOSIDADES = [
-  "A Anthropic foi fundada em 2021 por Dario e Daniela Amodei, com um grupo que saiu da OpenAI.",
-  "A Anthropic é uma public benefit corporation: tem a missão de interesse público no próprio estatuto.",
-  "Haiku, Sonnet e Opus vão do menor ao maior: um haicai, um soneto e uma grande obra.",
-  "O Claude Code apareceu em fevereiro de 2025, como prévia, junto com o Claude 3.7 Sonnet.",
-  "O MCP, o protocolo que liga o Claude a ferramentas e dados, foi criado pela Anthropic e aberto em novembro de 2024.",
-  "A Anthropic treina o Claude com a técnica de IA Constitucional: um conjunto de princípios guia as respostas.",
-  "Os Artifacts chegaram em junho de 2024, junto com o Claude 3.5 Sonnet.",
-  "O uso do computador pelo Claude (computer use) estreou em outubro de 2024.",
-  "O SDK que este app usa se chamava Claude Code SDK; virou Claude Agent SDK em 2025.",
-  "Os símbolos que giram enquanto o Claude pensa são · ✢ ✳ ✶ ✻ ✽.",
-  "Um arquivo CLAUDE.md na pasta do projeto vira memória: o Claude lê sempre que começa a trabalhar ali.",
-  "Skills são pastas com instruções que o Claude carrega só quando precisa delas.",
+  "Anthropic was founded in 2021 by Dario and Daniela Amodei, with a group that left OpenAI.",
+  "Anthropic is a public benefit corporation: its public-interest mission is written into its own charter.",
+  "Haiku, Sonnet and Opus go from smallest to largest: a haiku, a sonnet and a great work.",
+  "Claude Code appeared in February 2025, as a preview, alongside Claude 3.7 Sonnet.",
+  "MCP, the protocol that connects Claude to tools and data, was created by Anthropic and opened up in November 2024.",
+  "Anthropic trains Claude with a technique called Constitutional AI: a set of principles guides the answers.",
+  "Artifacts arrived in June 2024, alongside Claude 3.5 Sonnet.",
+  "Claude's computer use debuted in October 2024.",
+  "The SDK this app uses was called the Claude Code SDK; it became the Claude Agent SDK in 2025.",
+  "The symbols that spin while Claude thinks are · ✢ ✳ ✶ ✻ ✽.",
+  "A CLAUDE.md file in the project folder becomes memory: Claude reads it every time it starts working there.",
+  "Skills are folders of instructions that Claude loads only when it needs them.",
 ];
 const DICAS = [
-  "Dica: comece a mensagem com ! para eu rodar um comando no terminal.",
-  "Dica: Alt + ↑ e ↓ pulam entre as suas mensagens.",
-  "Dica: passe o mouse numa mensagem sua e use a seta para desfazer as mudanças nos arquivos dali pra frente.",
-  "Dica: ramifique uma conversa a partir de qualquer resposta, a original fica intacta.",
-  "Dica: Ctrl + J abre os detalhes, com o contexto e os conectores.",
-  "Dica: clique direito no papel de parede abre o menu rápido.",
-  "Dica: dá pra arrastar uma conversa para um grupo na barra lateral.",
-  "Dica: /compact resume a conversa quando o contexto começa a encher.",
-  "Dica: Ctrl + Shift + Espaço me chama de qualquer lugar.",
+  "Tip: start a message with ! and I'll run it as a command in the terminal.",
+  "Tip: ⌥ ↑ and ↓ jump between your messages.",
+  "Tip: each dot on the left of a conversation is a message you sent. Hover to preview it, click to jump there.",
+  "Tip: hover one of your messages and use the arrow to undo the file changes from there on.",
+  "Tip: branch a conversation from any reply, the original stays intact.",
+  "Tip: ⌘ J opens the details, with the context and the connectors.",
+  "Tip: right-click the wallpaper to open the quick menu.",
+  "Tip: you can drag a conversation into a group in the sidebar.",
+  "Tip: /compact sums up the conversation when the context starts to fill up.",
+  "Tip: ⇧ ⌘ Space calls me from anywhere.",
 ];
 let novidades = [], buscouNovidades = false;
 const hora = () => new Date().getHours();
@@ -367,15 +368,15 @@ const hora = () => new Date().getHours();
 function sobreOProjeto() {
   const l = [], pasta = ($("pasta").title || "").split(/[\/]/).filter(Boolean).pop();
   const doProjeto = (typeof sessoes !== "undefined" ? sessoes : []).filter((s) => s.cwd === $("pasta").title);
-  if (pasta) l.push(doProjeto.length > 1 ? `A gente já teve ${doProjeto.length} conversas sobre ${pasta}.` : `Primeira vez mexendo em ${pasta}? Me pede pra explicar a estrutura.`);
+  if (pasta) l.push(doProjeto.length > 1 ? `We've had ${doProjeto.length} conversations about ${pasta}.` : `First time in ${pasta}? Ask me to explain how it's laid out.`);
   const arquivos = typeof alteracoes === "function" ? alteracoes().size : 0;
-  if (arquivos) l.push(`Mexemos em ${arquivos} arquivo${arquivos > 1 ? "s" : ""} nesta conversa. Estão todos no botão de alterações lá em cima.`);
+  if (arquivos) l.push(`We've touched ${arquivos} file${arquivos > 1 ? "s" : ""} in this conversation. ${arquivos > 1 ? "They're all" : "It's"} under the changes button up top.`);
   const ctx = parseInt($("medidor")?.textContent || "0", 10);
-  if (ctx >= 70) l.push(`O contexto já está em ${ctx}%. Um /compact agora deixa tudo mais leve.`);
+  if (ctx >= 70) l.push(`Context is already at ${ctx}%. A /compact now would lighten the load.`);
   const c = window.cansacoClawd;
-  if (c != null && c >= 0.8 && c < 1) l.push(`Já usamos ${Math.round(c * 100)}% da sessão de 5 horas. Vou com calma.`);
-  if (hora() >= 0 && hora() < 5) l.push("Já é madrugada. Bora salvar e descansar daqui a pouco?");
-  if (hora() >= 12 && hora() < 14) l.push("Hora do almoço. Eu fico de olho aqui.");
+  if (c != null && c >= 0.8 && c < 1) l.push(`We've used ${Math.round(c * 100)}% of the 5-hour session. I'll take it easy.`);
+  if (hora() >= 0 && hora() < 5) l.push("It's the middle of the night. Save and get some rest soon?");
+  if (hora() >= 12 && hora() < 14) l.push("Lunchtime. I'll keep an eye on things here.");
   return l;
 }
 let vez = 0, proxima = performance.now() + 75000;
@@ -386,7 +387,7 @@ function clawdConversa(agora) {
   if (Clawd.margem < 170) return false;   // no room beside the box: he keeps quiet
   if (!agora && performance.now() < proxima) return false;
   if (g.novidades !== false && !buscouNovidades) { buscouNovidades = true; vivo.novidades?.().then((n) => (novidades = Array.isArray(n) ? n : [])).catch(() => {}); }
-  const fontes = [sobreOProjeto(), CURIOSIDADES, DICAS, novidades.map((n) => "Novidade: " + n)];
+  const fontes = [sobreOProjeto(), CURIOSIDADES, DICAS, novidades.map((n) => "News: " + n)];
   let linha = "";
   for (let k = 0; k < 4 && !linha; k++) { const f = fontes[(vez + k) % 4]; if (f.length) linha = f[Math.floor(Math.random() * f.length)]; }
   vez++;
