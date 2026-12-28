@@ -14,6 +14,7 @@ import os from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { montaMenu } from "./menu.js";
 import { mudancas, diffDoArquivo, prDoRamo } from "./git.js";
+import { listaPasta, buscaArquivos, leArquivo, salvaArquivo, leTexto, salvaTexto } from "./arquivos.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -698,18 +699,17 @@ ipcMain.handle("tarefa_saida", (e, id) => {
 // Instruction files can be read and saved here, but only the ones Claude Code
 // said it loads, and never over a version the person has not seen.
 const NAO_CARREGADO = { erro: "Claude Code doesn't load this file." };
-ipcMain.handle("memoria_ler", (e, caminho) => {
+const naMemoria = (faz) => async (e, caminho, ...resto) => {
   if (!J(e).memoria?.has(caminho)) return NAO_CARREGADO;
-  try { return { texto: fs.readFileSync(caminho, "utf8"), quando: fs.statSync(caminho).mtimeMs }; } catch (err) { return { erro: String(err?.message || err) }; }
-});
-ipcMain.handle("memoria_salvar", (e, caminho, texto, quando) => {
-  if (!J(e).memoria?.has(caminho)) return NAO_CARREGADO;
-  try {
-    if (fs.statSync(caminho).mtimeMs !== quando) return { erro: "the file changed on disk. Close this window and open it again to see the new version." };
-    fs.writeFileSync(caminho, String(texto));
-    return { quando: fs.statSync(caminho).mtimeMs };
-  } catch (err) { return { erro: String(err?.message || err) }; }
-});
+  try { return await faz(caminho, ...resto); } catch (err) { return { erro: String(err?.message || err) }; }
+};
+ipcMain.handle("memoria_ler", naMemoria(leTexto));
+ipcMain.handle("memoria_salvar", naMemoria(salvaTexto));
+// The Files window: only what is inside the project folder.
+ipcMain.handle("pasta_lista", (e, rel) => listaPasta(J(e).cwd, rel));
+ipcMain.handle("arquivo_busca", (e, termo) => buscaArquivos(J(e).cwd, termo, ambienteGit()).catch(() => []));
+ipcMain.handle("arquivo_ler", (e, rel) => leArquivo(J(e).cwd, rel));
+ipcMain.handle("arquivo_salvar", (e, rel, texto, quando) => salvaArquivo(J(e).cwd, rel, texto, quando));
 // A side question (/btw): Claude Code answers from what the conversation holds,
 // without tools and without writing it down. The running turn can answer while
 // it works; if it ends first, the question goes to a query of its own.

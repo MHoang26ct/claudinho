@@ -25,6 +25,7 @@ function secao(id, titulo, extra, corpo) {
   const aberta = abertas.has(id);
   return `<section class="info-sec${aberta ? " aberta" : ""}" data-sec="${id}"><button class="info-cab">${esc(titulo)}${svg('<path d="m8 10 4 4 4-4"/>')}<span class="info-extra">${extra || ""}</span></button><div class="info-corpo">${corpo}</div></section>`;
 }
+const JANELAS_INFO = [["arquivos", "Files", ICONE.pasta]];
 let dados = null, carregando = false, deNovo = false;
 async function atualizaInfo() {
   if (!document.body.classList.contains("info-aberta")) return;
@@ -46,6 +47,7 @@ function desenhaInfo() {
   const a = dados?.ambiente || {}, c = dados?.contexto, con = dados?.conectores || [];
   const nomePasta = (a.pasta || "").split(/[\\/]/).filter(Boolean).pop() || "";
   let h = `<div class="info-topo"><b>Details</b><button class="icone" data-a="atualiza" title="Refresh">${svg('<path d="M19.5 12a7.5 7.5 0 0 1-13.1 5"/><path d="M4.5 12a7.5 7.5 0 0 1 13.1-5"/><path d="M17.6 3.5v3.6H14M6.4 20.5v-3.6H10"/>')}</button><button class="icone" data-a="fecha" title="Close">${ICONE.erro}</button></div>`;
+  h += `<div class="info-janelas">${JANELAS_INFO.map(([id, nome, icone]) => `<button class="btn" data-janela="${id}">${icone}${nome}</button>`).join("")}</div>`;
   h += secaoMudancas() + secaoTarefas() + secaoPlano();
   h += secao("ambiente", "Environment", "", `
     <div class="info-linha">${svg('<rect x="3.5" y="5" width="17" height="11" rx="1.5"/><path d="M2.5 19h19"/>')}<span>This Mac</span><em>${esc(a.computador || "")}</em></div>
@@ -73,6 +75,7 @@ function desenhaInfo() {
   info.innerHTML = h;
   info.querySelectorAll(".info-cab").forEach((b) => (b.onclick = () => { const s = b.parentElement, id = s.dataset.sec; s.classList.toggle("aberta"); s.classList.contains("aberta") ? abertas.add(id) : abertas.delete(id); guarda("infoAbertas", [...abertas]); }));
   ligaSecoes();
+  info.querySelectorAll("[data-janela]").forEach((b) => (b.onclick = () => ABRE_JANELINHA[b.dataset.janela]()));
   info.querySelector('[data-a="atualiza"]').onclick = atualizaInfo;
   info.querySelector('[data-a="fecha"]').onclick = () => alternaInfo(false);
   info.querySelector('[data-a="pasta"]')?.addEventListener("click", () => vivo.abrirArquivo(a.pasta));

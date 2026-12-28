@@ -48,7 +48,6 @@ function abrePlano() {
 }
 
 // Instructions and memory: the files Claude Code loads into every conversation here.
-const rascunhosMem = new Map();
 function secaoMemoria() {
   const l = dados?.contexto?.memoria || [];
   return secao("memoria", "Memory", l.length ? String(l.length) : "", l.length ? l.map((m, i) => `<button class="mud-arq clicavel" data-memoria="${i}" title="${esc(m.caminho)}"><span>${esc(m.caminho.split("/").pop())}</span><small>${esc(m.caminho.split("/").slice(-3, -1).join("/"))}</small><em class="contagem">${k(m.tokens)}</em></button>`).join("")
@@ -56,28 +55,9 @@ function secaoMemoria() {
 }
 async function abreMemoria(caminho) {
   const r = await vivo.memoriaLer(caminho).catch((e) => ({ erro: String(e?.message || e) }));
-  if (r.erro) { nota(`Couldn't open it: ${r.erro}`, true); return; }
+  if (r.texto == null) { nota(`Couldn't open it: ${r.erro || "it isn't text this app can edit."}`, true); return; }
   const nome = caminho.split("/").pop(), j = janelinha("mem:" + caminho, nome, { largura: 560, altura: 460 });
-  // a text field only holds LF: the file gets its own line endings back when saved
-  const soLF = (t) => t.replace(/\r\n?/g, "\n"), conta = (re) => (r.texto.match(re) || []).length, crlf = conta(/\r\n/g) * 2 > conta(/\n/g);
-  let quando = r.quando, noDisco = soLF(r.texto), rasc = rascunhosMem.get(caminho);
-  if (rasc?.texto === noDisco) { rascunhosMem.delete(caminho); rasc = null; }
-  j.corpo.classList.add("mem"); j.corpo.innerHTML = `<small title="${esc(caminho)}">${esc(caminho)}</small><p class="mem-aviso" hidden>This file changed on disk after you started this draft. Saving replaces the new version. <button class="btn" data-a="disco">Use the version on disk</button></p><textarea class="mem-texto" spellcheck="false" aria-label="${esc(nome)}"></textarea><div class="dif-base"><span>Claude Code loads this file in this folder.</span><button class="btn" data-a="mostra">Show in Finder</button><button class="btn forte" data-a="salva">Save</button></div>`;
-  const campo = j.corpo.querySelector("textarea");
-  // closing the window without saving keeps what was typed until the app quits, with the version it started from
-  const aviso = j.corpo.querySelector(".mem-aviso");
-  let base = rasc?.base ?? noDisco;
-  campo.value = rasc?.texto ?? noDisco; aviso.hidden = base === noDisco;
-  campo.oninput = () => (campo.value === noDisco ? rascunhosMem.delete(caminho) : rascunhosMem.set(caminho, { texto: campo.value, base }));
-  const emDia = () => { base = noDisco; aviso.hidden = true; campo.oninput(); };
-  j.corpo.querySelector('[data-a="disco"]').onclick = () => { campo.value = noDisco; emDia(); };
-  j.corpo.querySelector('[data-a="mostra"]').onclick = () => vivo.abrirArquivo(caminho, true);
-  j.corpo.querySelector('[data-a="salva"]').onclick = async () => {
-    const texto = campo.value, cru = texto === noDisco ? r.texto : crlf ? texto.replace(/\n/g, "\r\n") : texto, s = await vivo.memoriaSalvar(caminho, cru, quando).catch((e) => ({ erro: String(e?.message || e) }));
-    if (s.erro) { nota(`Not saved: ${s.erro}`, true); return; }
-    quando = s.quando; r.texto = cru; noDisco = texto; emDia();
-    nota(`Saved ${nome}.`); atualizaInfo();
-  };
+  montaEditor(j.corpo, { caminho, r, rodape: "Claude Code loads this file in this folder.", ler: () => vivo.memoriaLer(caminho), salvar: (t, q) => vivo.memoriaSalvar(caminho, t, q) });
 }
 function ligaSecoes() {
   ligaMudancas();

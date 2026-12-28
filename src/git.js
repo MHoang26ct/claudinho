@@ -8,11 +8,11 @@ import path from "node:path";
 const roda = (programa, args, cwd, env, espera = 10000) => new Promise((ok) => {
   execFile(programa, args, { cwd, timeout: espera, maxBuffer: 16 << 20, encoding: "utf8", env: { ...env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1" } }, (err, saida) => ok(err ? null : saida));
 });
-const git = (args, cwd, env) => roda("git", ["--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.quotepath=off", ...args], cwd, env);
+export const git = (args, cwd, env) => roda("git", ["--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.quotepath=off", ...args], cwd, env);
 const DIFF = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "-M"];
 
 // Looks for .git first: on a Mac without the developer tools, running git opens an installer.
-function temGit(dir) {
+export function temGit(dir) {
   for (let d = dir; ; d = path.dirname(d)) {
     if (fs.existsSync(path.join(d, ".git"))) return true;
     if (path.dirname(d) === d) return false;

@@ -1122,7 +1122,7 @@ textarea, input:not([type=range], [type=color], [type=checkbox], [type=radio], [
 .tarefa .btn { padding: 3px 9px; font-size: 11.5px; }
 .tarefa-det { margin: 8px 0; font-size: 12.5px; } .tarefa-det pre, .tarefa-saida { margin: 8px 0 0; padding: 10px 12px; border-radius: 9px; background: var(--code); font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .janelinha[data-id="tarefa"] .jl-resumo em { font-style: normal; font-size: 12px; color: var(--ui-dim); }
-.janelinha[data-id="dif"] .jl-corpo, .jl-corpo.mem { display: flex; flex-direction: column; overflow: hidden; }
+.janelinha[data-id="dif"] .jl-corpo, .mem { display: flex; flex-direction: column; overflow: hidden; }
 .janelinha[data-id="dif"] .jl-resumo b { flex: 1; min-width: 0; font: 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dif-rolo { flex: 1; min-height: 0; overflow: auto; }
 .dif-git { max-height: none; } .dif-git [data-l] { cursor: var(--cur-mao, pointer); } .dif-git [data-l]:hover { box-shadow: inset 2px 0 var(--accent); }
@@ -1133,6 +1133,25 @@ textarea, input:not([type=range], [type=color], [type=checkbox], [type=radio], [
 .dif-escreve div { display: flex; justify-content: flex-end; gap: 6px; margin-top: 7px; } .dif-escreve .btn, .dif-base .btn { padding: 5px 11px; font-size: 12px; }
 .dif-nota { display: flex; align-items: flex-start; gap: 8px; } .dif-nota span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .dif-nota .icone { width: 20px; height: 20px; }
 .dif-base { display: flex; align-items: center; gap: 8px; padding-top: 10px; font-size: 12px; color: var(--ui-dim); } .dif-base span { flex: 1; }
-.jl-corpo.mem small { margin-bottom: 8px; color: var(--ui-dim); font: 11.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.jl-corpo.mem .mem-aviso { margin: 0 0 8px; font-size: 12.5px; line-height: 1.6; }
-.jl-corpo.mem .mem-texto { flex: 1; min-height: 0; resize: none; font: 12.5px/1.6 var(--mono); }
+.mem small { margin-bottom: 8px; color: var(--ui-dim); font: 11.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mem .mem-aviso { margin: 0 0 8px; font-size: 12.5px; line-height: 1.6; }
+.mem .mem-texto { flex: 1; min-height: 0; resize: none; font: 12.5px/1.6 var(--mono); }
+
+/* ---- project files: the tree on the left, the file on the right ---- */
+.info-janelas { display: flex; gap: 6px; margin-bottom: 10px; }
+.info-janelas .btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 8px; font-size: 12.5px; }
+.info-janelas .btn svg { width: 14px; height: 14px; }
+.janelinha[data-id="arquivos"] .jl-corpo { display: grid; grid-template-columns: minmax(150px, 32%) 1fr; gap: 12px; overflow: hidden; }
+.arq-lado { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.arq-lado input { width: 100%; box-sizing: border-box; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--campo); color: inherit; font: inherit; font-size: 12.5px; }
+.arq-lado input:focus { outline: none; border-color: var(--accent); }
+.arq-arvore { flex: 1; min-height: 0; overflow: auto; margin-top: 8px; }
+.arq-arvore button { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; border-radius: 6px; background: transparent; color: var(--ui-2); padding: 3px 6px 3px calc(6px + var(--n, 0) * 13px); font-size: 12.5px; text-align: left; cursor: var(--cur-mao, pointer); }
+.arq-arvore button:hover { background: var(--hover); } .arq-arvore button.on { background: var(--hover); color: var(--ui); font-weight: 500; }
+.arq-arvore svg { flex: none; width: 13px; height: 13px; color: var(--ui-dim); transition: transform 0.15s var(--ease); } .arq-arvore .aberta svg { transform: rotate(90deg); }
+.arq-arvore span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arq-arvore small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-dim); font-size: 11.5px; }
+.arq-arvore .rasc::after { content: ""; flex: none; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--accent); }
+.arq-ver { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.arq-ver .mem-texto { white-space: pre; overflow: auto; tab-size: 4; }
+.arq-ver img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; }

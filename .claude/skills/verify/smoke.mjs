@@ -307,6 +307,32 @@ await step("Bảng bên phải: không đọc Git lặp mãi, không mất chữ
   await close(); for (const f of [".git", "n.txt", "CLAUDE.md"]) fs.rmSync(path.join(dir, f), { recursive: true, force: true }); await js("alternaInfo(false)");
   return [Object.values(got).every(Boolean), got];
 });
+await step("Files: duyệt, tìm, sửa file dự án; không ra ngoài thư mục, không mất chữ", async () => {
+  const dir = fs.realpathSync(path.join(work, "project")), W = '.janelinha.on[data-id="arquivos"]', area = W + " textarea.mem-texto", got = {}, f = (n) => path.join(dir, n), seen = [];
+  const put = (n, t) => { fs.mkdirSync(path.dirname(f(n)), { recursive: true }); fs.writeFileSync(f(n), t); seen.push(n.split("/")[0]); }, value = () => js(`document.querySelector(${S(area)})?.value ?? null`);
+  put("src/deep/note.txt", "a\r\nb\r\n"); put("src/x<img src=q onerror=window.HACKED=1>.txt", "odd"); put("pic.bin", Buffer.from([1, 0, 2])); put("latin.txt", Buffer.from([0x63, 0xe9])); fs.symlinkSync("/etc/hosts", f("outside")); seen.push("outside");
+  try {
+    await idle(); await type("/files"); await enter(); await until(() => count(W + ' [data-dir="src"]'));
+    await click(W + ' [data-dir="src"]'); await click(W + ' [data-dir="src/deep"]'); await click(W + ' [data-arq="src/deep/note.txt"]');
+    got.mở_file = (await until(value)) === "a\nb\n"; got.tên_lạ_an_toàn = (await text(W + " .arq-arvore")).includes("<img") && (await js("window.HACKED ?? null")) === null;
+    // gõ thật ở cuối file rồi ⌘S; file CRLF giữ nguyên kiểu xuống dòng
+    await js(`(() => { const a = document.querySelector(${S(area)}); a.focus(); a.setSelectionRange(9, 9); })()`); await cdp("Input.insertText", { text: "c\n" }); got.chấm_nháp = !!(await count(W + " .rasc"));
+    for (const type of ["rawKeyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "s", code: "KeyS", windowsVirtualKeyCode: 83, modifiers: 4 });
+    got.lưu = !!(await until(() => fs.readFileSync(f("src/deep/note.txt"), "utf8") === "a\r\nb\r\nc\r\n", 2000)) && !!(await until(async () => !(await count(W + " .rasc")), 1000));
+    // Claude sửa file đang mở: chưa gõ gì thì hiện bản mới, đang viết dở thì chỉ báo
+    put("src/deep/note.txt", "by claude\n"); await js("dispatchEvent(new Event('focus'))"); got.thấy_bản_mới = !!(await until(async () => (await value()) === "by claude\n", 2000));
+    await js(`(() => { const a = document.querySelector(${S(area)}); a.focus(); a.setSelectionRange(0, 0); })()`); await cdp("Input.insertText", { text: "mine " }); put("src/deep/note.txt", "again\n"); fs.utimesSync(f("src/deep/note.txt"), new Date(), new Date(Date.now() + 5000));
+    await click(W + ' [data-a="salva"]'); got.không_đè = !!(await until(() => count(W + " .mem-aviso:not([hidden])"), 2000)) && fs.readFileSync(f("src/deep/note.txt"), "utf8") === "again\n" && (await value()) === "mine by claude\n";
+    const shows = async (n, re) => { await click(`${W} [data-arq="${n}"]`); return !!(await until(async () => re.test(await text(W + " .arq-ver")), 2000)); };
+    got.nhị_phân = await shows("pic.bin", /isn’t text/); got.không_phải_utf8 = await shows("latin.txt", /isn’t text/); got.link_ra_ngoài = await shows("outside", /outside the project/);
+    got.không_ra_ngoài = (await js(`Promise.all([vivo.arquivoLer("../claude.log"), vivo.arquivoLer("/etc/hosts"), vivo.pastaLista(".."), vivo.arquivoSalvar("../claude.log", "x", 1)]).then((l) => l.every((r) => /outside/.test(r.erro)))`));
+    await js(`document.querySelector('${W} .arq-lado input').focus()`); await cdp("Input.insertText", { text: "NOTE" }); await until(() => js("arqAchados?.length === 1")); await enter(); got.tìm = !!(await until(async () => (await value()) === "mine by claude\n", 2000));
+    await click(W + ' [data-a="anexa"]'); got.đính_kèm = await js(`anexos.length === 1 && anexos[0].caminho === ${S(f("src/deep/note.txt"))}`); await js("(anexos = [], desenhaAnexos())");
+    // sang dự án khác thì file cũ không còn mở để lưu nhầm
+    await js(`(() => { const p = $("pasta").title; mostraPasta("/elsewhere"); mostraPasta(p); })()`); got.đổi_dự_án = !(await count(area)) && (await js("arqAtual === null"));
+  } finally { await js("(rascunhos.clear(), janelinhas.get('arquivos')?.fecha(), 1)"); for (const n of new Set(seen)) fs.rmSync(f(n), { recursive: true, force: true }); await sleep(300); }
+  return [Object.values(got).every(Boolean), got];
+});
 await step("Open in Claude chuyển đúng cuộc trò chuyện sang app Claude, lỗi thì báo", async () => {
   const hand = async (id) => { const from = log().length; await js(`menuSessao(document.getElementById("nova"), sessoes.find((s) => s.id === ${S(id)}))`); await click('#menu [data-a="claude"]'); return until(() => last("desktop", from)); };
   await idle(); const good = await hand(KEEP), says = await until(() => js(`(() => { const b = document.getElementById("banner"); return b.classList.contains("on") && b.textContent.includes("Claude app") && b.textContent; })()`));
