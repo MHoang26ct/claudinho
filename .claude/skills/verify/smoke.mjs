@@ -217,6 +217,32 @@ await step("Lệnh / mà app đã có chức năng thì chạy ngay, không gử
   const missing = ["/btw", "/diff", "/help", "/resume", "/copy", "/plan", "/rewind", "/branch", "/export", "/desktop"].filter((c) => !listed.includes(c));
   return [Object.values(got).every(Boolean) && !passed.length && !missing.length && !listed.includes("/fast"), { ...got, gửi_nhầm: passed, thiếu_trong_menu: missing, còn_fast: listed.includes("/fast") }];
 });
+await step("Lệnh / của app không nuốt chữ, không giành tên lệnh của dự án, không hoàn tác hay cắt nhầm", async () => {
+  await idle(); await js(`abreSessao(${S(KEEP)}, "keep me")`); await until(async () => (await text("#col"))?.includes("first answer"));
+  const win = '.janelinha[data-id="btw"]', banner = (t) => until(() => js(`document.getElementById("banner").textContent.includes(${S(t)})`), 3000), got = {};
+  // lệnh /export của dự án thắng lệnh cùng tên của app
+  await type("/"); const own = await until(() => js(`[...document.querySelectorAll("#comandos .cmd")].filter((c) => c.querySelector("b").textContent === "/export").map((c) => c.querySelector("span").textContent).join() === "Export of this project"`), 5000);
+  await js(`entrada.value = ""`); const from = await send("/export"); got.lệnh_của_dự_án = !!own && !!(await sent(from, "/export")); await idle();
+  // tin cuối là lệnh / nên không có điểm khôi phục: không được chọn tin trước đó
+  await type("/rewind"); await enter(); got.rewind_đúng_tin = !!(await banner("no restore point"));
+  // chữ thừa: báo và giữ nguyên trong ô
+  await type("/help me with this"); await enter(); got.giữ_chữ = !!(await banner("/help")) && await js(`entrada.value === "/help me with this" && !creditos.classList.contains("on")`); await js(`entrada.value = ""; fechaCreditos()`);
+  // đang chờ một câu hỏi phụ thì câu thứ hai còn trong khung
+  await send("verify:permission two"); await until(() => count(".perm .btn")); await type("/btw orphan one"); await enter(); await until(() => count(win + " .pensando")); await type("/btw second one"); await enter();
+  got.câu_thứ_hai = !!(await until(() => js(`document.querySelector(${S(win + " textarea")})?.value === "second one"`), 2000));
+  await type("/plan"); await enter(); got.plan_nói_đúng = !!(await banner("next message")); await js(`vivo.config({ modo: "default" })`);
+  await click(".perm .btn", -1); await idle(); await click(`${win} header .fechar`); await sleep(300);
+  // khung ghim tự mở lại thì không giành con trỏ
+  await js(`(entrada.focus(), ABRE_JANELINHA.btw())`); got.giữ_con_trỏ = await js(`document.activeElement === entrada`); await click(`${win} header .fechar`); await sleep(300);
+  // nhánh mang theo cả tin sau câu trả lời cuối
+  const id = "66666666-6666-4666-8666-444444444444", cwd = path.join(work, "project"), dir = path.join(work, "claude/projects", fs.readdirSync(path.join(work, "claude/projects")).find((d) => fs.existsSync(path.join(work, "claude/projects", d, KEEP + ".jsonl"))));
+  const lines = fs.readFileSync(path.join(dir, KEEP + ".jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((l) => ["user", "assistant"].includes(l.type)).slice(0, 2), tail = { ...lines[0], uuid: "66666666-6666-4666-8666-00000000000f", parentUuid: lines[1].uuid, message: { role: "user", content: "stopped request" } };
+  fs.writeFileSync(path.join(dir, id + ".jsonl"), [...lines, tail].map((l) => JSON.stringify({ ...l, sessionId: id })).join("\n") + "\n");
+  await js("carregaSessoes()"); await js(`abreSessao(${S(id)}, "stopped")`); await until(async () => (await text("#col"))?.includes("stopped request"));
+  await type("/branch whole"); await enter(); await until(() => js(`document.getElementById("titulo").textContent === "whole"`)); got.nhánh_đủ = (await text("#col")).includes("stopped request");
+  await js(`(async () => { const ids = [sessaoAtual, ${S(id)}]; await novaConversa(); for (const i of ids) await vivo.apagar(i); await carregaSessoes(); })()`);
+  return [Object.values(got).every(Boolean), got];
+});
 await step("Open in Claude chuyển đúng cuộc trò chuyện sang app Claude, lỗi thì báo", async () => {
   const hand = async (id) => { const from = log().length; await js(`menuSessao(document.getElementById("nova"), sessoes.find((s) => s.id === ${S(id)}))`); await click('#menu [data-a="claude"]'); return until(() => last("desktop", from)); };
   await idle(); const good = await hand(KEEP), says = await until(() => js(`(() => { const b = document.getElementById("banner"); return b.classList.contains("on") && b.textContent.includes("Claude app") && b.textContent; })()`));

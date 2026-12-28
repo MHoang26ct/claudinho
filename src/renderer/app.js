@@ -128,8 +128,9 @@ function leEmVoz(texto, botao) {
   u.onend = u.onerror = () => botao.classList.remove("falando");
   botao.classList.add("falando"); fala.speak(u);
 }
+// `uuid` null copies the whole conversation; a reply without an id can't be branched from.
 async function ramifica(uuid, nome) {
-  if (!uuid || rodando) return;
+  if (uuid === undefined || rodando) return;
   const base = $("titulo").textContent.replace(/ \(branch\)$/, "");
   const r = await vivo.ramificar(sessaoAtual, uuid, nome || `${base} (branch)`);
   if (!r) { nota("Couldn't branch this conversation.", true); return; }
@@ -264,7 +265,11 @@ async function envia(textoForcado) {
   if (t === "/customize") { limpa(); abrePersonal(); return; }
   if (t === "/new") { novaConversa(); limpa(); return; }
   const [, nomeAcao, resto = ""] = /^\/([a-z]+)(?:\s+([^]+))?$/.exec(t) || [];
-  if (Object.hasOwn(ACOES_LOCAIS, nomeAcao)) { limpa(); ACOES_LOCAIS[nomeAcao](resto.trim()); return; }
+  if (Object.hasOwn(ACOES_LOCAIS, nomeAcao) && !todosComandos?.some((c) => c.nome === nomeAcao && !c.local)) {
+    // text the command can't use stays in the box instead of vanishing
+    if (resto && !(ACEITA_TEXTO[nomeAcao]?.test(resto))) { nota(nomeAcao === "copy" ? "/copy takes a number, like /copy 2." : `/${nomeAcao} works on its own, without text after it.`); fechaComandos(); return; }
+    limpa(); ACOES_LOCAIS[nomeAcao](resto.trim()); return;
+  }
   if (rodando) {
     fila.push({ t, junto: [...junto] }); limpa();
     if (junto === anexos) { anexos = []; desenhaAnexos(); }
@@ -319,25 +324,29 @@ const LOCAIS = [
   { nome: "desktop", descricao: "Open this conversation in the Claude app" },
   { nome: "help", descricao: "Keyboard shortcuts" },
 ].map((c) => ({ ...c, local: true }));
-// Claude Code refuses these outside its terminal; the app has its own way to do them.
+// Claude Code refuses these outside its terminal; the app has its own way to do
+// them. It leaves them out of its list, so a name found there is the project's
+// own command, and that one runs.
 const ACOES_LOCAIS = {
   btw: (pergunta) => abreBtw(pergunta),
   resume: (termo) => { recolhe(false); $("busca").value = termo; $("busca").dispatchEvent(new Event("input")); $("busca").focus(); },
   diff: () => abreAlteracoes(),
-  rewind: () => { const m = [...col.querySelectorAll(".msg.eu[data-uuid]")].pop(); if (!m) { nota("There is nothing to undo yet."); return; } m.scrollIntoView({ block: "center" }); desfazDaqui(m); },
-  branch: (nome) => { const uuid = [...col.querySelectorAll(".msg.claude[data-uuid]")].pop()?.dataset.uuid; if (rodando) nota("Wait for Claude to finish before branching."); else if (uuid) ramifica(uuid, nome); else nota("There is no reply to branch from yet."); },
+  rewind: () => { const m = [...col.querySelectorAll(".msg.eu")].pop(); if (!m) { nota("There is nothing to undo yet."); return; } m.scrollIntoView({ block: "center" }); desfazDaqui(m); },
+  branch: (nome) => { if (rodando) nota("Wait for Claude to finish before branching."); else if (sessaoAtual) ramifica(null, nome); else nota("There is nothing to branch from yet."); },
   export: () => { if (sessaoAtual) exportaSessao(conversaAtual()); else nota("There is nothing to export yet."); },
-  plan: (tarefa) => { $("modo").value = "plan"; $("modo").dispatchEvent(new Event("change")); if (tarefa) { entrada.value = tarefa; envia(); } else nota("Plan mode: Claude only reads and plans until you approve."); },
+  plan: (tarefa) => { $("modo").value = "plan"; $("modo").dispatchEvent(new Event("change")); if (tarefa) { entrada.value = tarefa; envia(); } else nota(rodando ? "Plan mode starts with your next message. What Claude is doing now goes on as before." : "Plan mode: Claude only reads and plans until you approve."); },
   copy: (n) => { const b = [...col.querySelectorAll('.acoes [data-a="copiar"]')].at(-(parseInt(n, 10) || 1)); if (!b) { nota("There is no reply to copy yet."); return; } b.click(); nota("Copied."); },
   desktop: () => { if (sessaoAtual) abreNoClaude(conversaAtual()); else nota("Send a message first."); },
   help: () => abreAtalhos(),
 };
+const ACEITA_TEXTO = { btw: /./, resume: /./, branch: /./, plan: /./, copy: /^\s*[1-9]\d*\s*$/ };
 // Listed by Claude Code, but it always answers that it can't run outside the terminal.
 const SEM_USO = new Set(["fast"]);
 let todosComandos = null, buscandoComandos = null, cmdVis = [], cmdSel = 0;
 function carregaComandos() {
   buscandoComandos ??= vivo.comandos().then((l) => {
-    todosComandos = [...LOCAIS, ...(l || []).filter((c) => !c.nome.startsWith("_") && !SEM_USO.has(c.nome) && !LOCAIS.some((x) => x.nome === c.nome))];
+    const locais = LOCAIS.filter((x) => !(Object.hasOwn(ACOES_LOCAIS, x.nome) && l?.some((c) => c.nome === x.nome)));
+    todosComandos = [...locais, ...(l || []).filter((c) => !c.nome.startsWith("_") && !SEM_USO.has(c.nome) && !locais.some((x) => x.nome === c.nome))];
     if (comandosEl.classList.contains("on")) mostraComandos();
   }).catch(() => { todosComandos = LOCAIS; });
 }

@@ -4,8 +4,8 @@
 // into the conversation. The thread lasts until another conversation opens.
 
 let btwFio = [], btwEsperando = false;
-ABRE_JANELINHA.btw = () => abreBtw();
-function abreBtw(pergunta = "") {
+ABRE_JANELINHA.btw = () => abreBtw("", false);   // pinned, it comes back without taking the cursor
+function abreBtw(pergunta = "", foca = true) {
   const j = janelinha("btw", "Side question", { largura: 400, altura: 400, aoFechar: paraBtw });
   if (!j.corpo.querySelector(".btw-caixa")) {
     j.corpo.innerHTML = `<div class="btw-fio"></div><form class="btw-caixa"><textarea rows="1" placeholder="Ask on the side" aria-label="Side question"></textarea><button class="btn forte">Ask</button></form>`;
@@ -14,8 +14,10 @@ function abreBtw(pergunta = "") {
     campo.onkeydown = (e) => { if (!e.isComposing && e.key === "Enter" && !e.shiftKey && (geral().enviar !== "ctrl" || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } };
     j.corpo.addEventListener("click", (e) => { const a = e.target.closest("a[href]"); if (a) { e.preventDefault(); vivo.link(a.href); } });
   }
-  desenhaBtw(); j.corpo.querySelector("textarea").focus();
-  if (pergunta) perguntaBtw(pergunta);
+  const campo = j.corpo.querySelector("textarea");
+  desenhaBtw(); if (foca) campo.focus();
+  // one question at a time: the next one waits in the field
+  if (pergunta && !perguntaBtw(pergunta)) campo.value = [campo.value, pergunta].filter(Boolean).join("\n");
 }
 function perguntaBtw(texto) {
   const question = texto.trim();

@@ -33,7 +33,7 @@ const models = [
 const chosen = fs.existsSync(process.env.VERIFY_LOG + ".padrao");
 let background = false, endReply = null, turns = 0;
 // Những lệnh bản thật từ chối khi chạy qua SDK
-const REFUSED = /^\/(btw|resume|diff|rewind|branch|export|plan|copy|help|desktop|tasks|memory)\b/;
+const REFUSED = /^\/(btw|resume|diff|rewind|branch|plan|copy|help|desktop|tasks|memory)\b/;
 
 const waiting = new Map();
 const ask = (tool_name, input) => new Promise((resolve) => {
@@ -73,7 +73,7 @@ async function turn(text) {
 }
 
 const answers = {
-  initialize: { commands: [{ name: "compact", description: "Compact the conversation", argumentHint: "" }, { name: "fast", description: "Toggle fast mode", argumentHint: "[on|off]" }], agents: [], output_style: "default", available_output_styles: ["default"], models, account: {}, pid: process.pid },
+  initialize: { commands: [{ name: "compact", description: "Compact the conversation", argumentHint: "" }, { name: "fast", description: "Toggle fast mode", argumentHint: "[on|off]" }, { name: "export", description: "Export of this project", argumentHint: "" }], agents: [], output_style: "default", available_output_styles: ["default"], models, account: {}, pid: process.pid },
   get_settings: { applied: { model: chosen ? "claude-opus-8" : "claude-opus-9-1", effort: "medium", ultracode: false, ultracodeAvailable: !chosen } },
   mcp_status: { mcpServers: [{ name: "claudinho", status: "connected" }] },
   get_context_usage: { totalTokens: 21000, maxTokens: 200000, percentage: 10.5, model: "claude-gia", categories: [{ name: "Messages", tokens: 21000, color: "blue" }], memoryFiles: [] },
