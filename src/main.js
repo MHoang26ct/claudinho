@@ -13,6 +13,7 @@ import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { montaMenu } from "./menu.js";
+import { mudancas, diffDoArquivo, prDoRamo } from "./git.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -322,6 +323,18 @@ function aplicaIcone() {
   try { app.dock.setIcon(img); } catch {}
 }
 
+// What Claude runs beside the conversation: agents and background commands.
+function tarefa(j, m) {
+  if (m.ambient || m.skip_transcript) return;
+  j.tarefas ??= new Map();
+  const id = m.task_id, p = m.patch || {}, u = m.usage || {};
+  if (m.subtype === "task_started") j.tarefas.set(id, { tipo: m.task_type });
+  const t = j.tarefas.get(id); if (!t) return;
+  if (m.output_file) t.saida = m.output_file;
+  enviarEvento(j, { tipo: "tarefa", id, descricao: m.description ?? p.description, tarefaTipo: m.task_type, agente: m.subagent_type ?? m.workflow_name, instrucao: m.prompt?.slice(0, 20000), fundo: m.is_backgrounded ?? p.is_backgrounded,
+    estado: m.status ?? p.status ?? (m.subtype === "task_started" ? "running" : undefined), resumo: m.summary ?? p.error, tokens: u.total_tokens, ferramentas: u.tool_uses, ms: u.duration_ms ?? m.duration_ms });
+}
+
 async function turno(j, texto, anexos) {
   const ev = (x) => enviarEvento(j, x);
   const ac = new AbortController(), uuid = crypto.randomUUID(), geral = config.visual?.geral || {};
@@ -370,6 +383,8 @@ async function turno(j, texto, anexos) {
       if (msg.session_id && msg.session_id !== j.sessionId) { j.sessionId = msg.session_id; ev({ tipo: "sessao", id: j.sessionId }); }
       if (msg.type === "system" && msg.subtype === "thinking_tokens") {
         ev({ tipo: "pensando", tokens: msg.estimated_tokens });
+      } else if (msg.type === "system" && /^task_(started|progress|updated|notification)$/.test(msg.subtype)) {
+        tarefa(j, msg);
       } else if (msg.type === "system" && msg.subtype === "init") {
         ev({ tipo: "info", modelo: msg.model, cwd: msg.cwd, modo: msg.permissionMode });
       } else if (msg.type === "stream_event" && !msg.parent_tool_use_id) {
@@ -656,12 +671,44 @@ ipcMain.handle("painel", async (e) => {
       for (let i = 0; i < 12 && st.some((c) => c.status === "pending"); i++) { await new Promise((r) => setTimeout(r, 500)); st = await q.mcpServerStatus(); }
       return [ctx, st];
     });
+    // added, not replaced: a file open in the editor can still be saved after a folder change
+    j.memoria ??= new Set(); for (const m of contexto?.memoryFiles || []) j.memoria.add(m.path);
     return {
       ambiente: { ...ambiente, modelo: contexto?.model || ambiente.modelo },
       contexto: contexto && { total: contexto.totalTokens, max: contexto.maxTokens, pct: contexto.percentage, categorias: (contexto.categories || []).map((c) => ({ nome: c.name, tokens: c.tokens, cor: c.color, tipo: c.kind || (c.isDeferred ? "deferred" : "used") })), memoria: (contexto.memoryFiles || []).map((m) => ({ caminho: m.path, tokens: m.tokens })) },
       conectores: (conectores || []).map((c) => ({ nome: c.name, estado: c.status, erro: c.error || "" })),
     };
   } catch (err) { return { ambiente, erro: String(err?.message || err) }; }
+});
+// The panel's Changes: git and gh run with the PATH of the person's shell.
+const ambienteGit = () => ({ ...process.env, PATH: pathFilhos(acharClaude()) });
+ipcMain.handle("mudancas", (e) => mudancas(J(e).cwd, ambienteGit()));
+ipcMain.handle("diff", (e, caminho, antigo) => diffDoArquivo(J(e).cwd, String(caminho), antigo ? String(antigo) : null, ambienteGit()));
+ipcMain.handle("pr", (e) => prDoRamo(J(e).cwd, ambienteGit()));
+ipcMain.handle("tarefa_parar", async (e, id) => { try { await J(e).atual.q.stopTask(id); return true; } catch { return false; } });
+// The end of what a background command printed. Only files Claude Code named, never a path from the window.
+ipcMain.handle("tarefa_saida", (e, id) => {
+  const t = J(e).tarefas?.get(id);
+  if (t?.tipo !== "local_bash" || !t.saida) return null;
+  try {
+    const f = fs.openSync(t.saida, "r");
+    try { const n = fs.fstatSync(f).size, b = Buffer.alloc(Math.min(n, 65536)); fs.readSync(f, b, 0, b.length, n - b.length); return b.toString("utf8"); } finally { fs.closeSync(f); }
+  } catch { return null; }
+});
+// Instruction files can be read and saved here, but only the ones Claude Code
+// said it loads, and never over a version the person has not seen.
+const NAO_CARREGADO = { erro: "Claude Code doesn't load this file." };
+ipcMain.handle("memoria_ler", (e, caminho) => {
+  if (!J(e).memoria?.has(caminho)) return NAO_CARREGADO;
+  try { return { texto: fs.readFileSync(caminho, "utf8"), quando: fs.statSync(caminho).mtimeMs }; } catch (err) { return { erro: String(err?.message || err) }; }
+});
+ipcMain.handle("memoria_salvar", (e, caminho, texto, quando) => {
+  if (!J(e).memoria?.has(caminho)) return NAO_CARREGADO;
+  try {
+    if (fs.statSync(caminho).mtimeMs !== quando) return { erro: "the file changed on disk. Close this window and open it again to see the new version." };
+    fs.writeFileSync(caminho, String(texto));
+    return { quando: fs.statSync(caminho).mtimeMs };
+  } catch (err) { return { erro: String(err?.message || err) }; }
 });
 // A side question (/btw): Claude Code answers from what the conversation holds,
 // without tools and without writing it down. The running turn can answer while

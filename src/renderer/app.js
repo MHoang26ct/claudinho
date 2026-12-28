@@ -322,6 +322,9 @@ const LOCAIS = [
   { nome: "plan", dica: "[task]", descricao: "Switch to plan mode" },
   { nome: "copy", dica: "[N]", descricao: "Copy Claude's last reply, or the Nth one from the end" },
   { nome: "desktop", descricao: "Open this conversation in the Claude app" },
+  { nome: "tasks", descricao: "What is running in the background" },
+  { nome: "memory", descricao: "See and edit the instructions Claude reads" },
+  { nome: "status", descricao: "Folder, branch, model and connectors" },
   { nome: "help", descricao: "Keyboard shortcuts" },
 ].map((c) => ({ ...c, local: true }));
 // Claude Code refuses these outside its terminal; the app has its own way to do
@@ -337,6 +340,9 @@ const ACOES_LOCAIS = {
   plan: (tarefa) => { $("modo").value = "plan"; $("modo").dispatchEvent(new Event("change")); if (tarefa) { entrada.value = tarefa; envia(); } else nota(rodando ? "Plan mode starts with your next message. What Claude is doing now goes on as before." : "Plan mode: Claude only reads and plans until you approve."); },
   copy: (n) => { const b = [...col.querySelectorAll('.acoes [data-a="copiar"]')].at(-(parseInt(n, 10) || 1)); if (!b) { nota("There is no reply to copy yet."); return; } b.click(); nota("Copied."); },
   desktop: () => { if (sessaoAtual) abreNoClaude(conversaAtual()); else nota("Send a message first."); },
+  tasks: () => mostraSecao("tarefas"),
+  memory: () => mostraSecao("memoria"),
+  status: () => mostraSecao("ambiente"),
   help: () => abreAtalhos(),
 };
 const ACEITA_TEXTO = { btw: /./, resume: /./, branch: /./, plan: /./, copy: /^\s*[1-9]\d*\s*$/ };
@@ -685,7 +691,7 @@ async function abreSessao(id, titulo) {
   if (!hist) return;
   if (alvo?.cwd && alvo.cwd !== pastaAntes) { mostraPasta(alvo.cwd); todosComandos = buscandoComandos = null; }
   window.transicaoDither?.();
-  if (id !== sessaoAtual) limpaBtw();
+  if (id !== sessaoAtual) { limpaBtw(); limpaTarefas(); limpaDif(); }
   sessaoAtual = id; $("titulo").textContent = titulo;
   col.innerHTML = ""; ferramentas.clear(); segmento = null; bufferTexto = ""; tiraPensando(); escondePlano(); $("medidor").hidden = true;
   for (const m of hist) {
@@ -700,13 +706,13 @@ async function abreSessao(id, titulo) {
 async function novaConversa() {
   if (rodando || !(await vivo.nova())) return;
   window.transicaoDither?.();
-  limpaBtw();
+  limpaBtw(); limpaTarefas(); limpaDif();
   sessaoAtual = null; $("titulo").textContent = "New conversation";
   ferramentas.clear(); segmento = null; bufferTexto = ""; tiraPensando(); telaInicial(); marcaSessao(); escondePlano(); $("medidor").hidden = true; entrada.focus();
 }
 $("nova").onclick = novaConversa;
 $("pasta").onclick = async () => { if (rodando) { nota("Wait for Claude to finish before changing folders."); return; } const p = await vivo.pasta(); if (p) { mostraPasta(p); novaConversa(); carregaSessoes(); todosComandos = buscandoComandos = null; } };
-const mostraPasta = (p) => { $("pastaNome").textContent = p.split(/[\\/]/).pop() || p; $("pasta").title = p; const b = col.querySelector(".boas-pasta span"); if (b) b.textContent = $("pastaNome").textContent; };
+const mostraPasta = (p) => { if ($("pasta").title !== p && typeof limpaDif === "function") limpaDif(); $("pastaNome").textContent = p.split(/[\\/]/).pop() || p; $("pasta").title = p; const b = col.querySelector(".boas-pasta span"); if (b) b.textContent = $("pastaNome").textContent; };
 $("modelo").onchange = () => vivo.config({ model: $("modelo").value });
 $("modo").onchange = () => vivo.config({ modo: $("modo").value });
 $("esforco").onchange = () => vivo.config({ esforco: $("esforco").value });

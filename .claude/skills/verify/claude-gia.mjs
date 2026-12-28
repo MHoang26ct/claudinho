@@ -31,7 +31,7 @@ const models = [
 ];
 // File <VERIFY_LOG>.padrao: cài đặt Claude Code của người dùng đã chọn sẵn Opus 8, dòng "default" thì vẫn ghi Opus 9.1 như bản thật
 const chosen = fs.existsSync(process.env.VERIFY_LOG + ".padrao");
-let background = false, endReply = null, turns = 0;
+let background = false, endReply = null, turns = 0, stopTask = null;
 // Những lệnh bản thật từ chối khi chạy qua SDK
 const REFUSED = /^\/(btw|resume|diff|rewind|branch|plan|copy|help|desktop|tasks|memory)\b/;
 
@@ -64,6 +64,21 @@ async function turn(text) {
   } else if (text.startsWith("verify:html")) say('**bold** <img src=x onerror="window.HACKED=1"> done');
   else if (REFUSED.test(text)) say(`${text.split(" ")[0]} isn't available in this environment.`);
   else if (text.startsWith("verify:hang")) return;
+  else if (text.startsWith("verify:task")) { // một lệnh chạy nền, sống tới khi app bảo dừng
+    const task = (subtype, o) => out({ type: "system", subtype, task_id: "task1", ...o, ...base() }), output_file = process.env.VERIFY_LOG + ".output";
+    fs.writeFileSync(output_file, "line of output <b>x</b>\n");
+    task("task_started", { description: "Watch <b>tests</b>", is_backgrounded: true, task_type: "local_bash" });
+    out({ type: "system", subtype: "task_started", task_id: "quiet", description: "ambient thing", ambient: true, skip_transcript: true, task_type: "monitor", ...base() });
+    // một agent xong rồi được gọi chạy lại, cùng id
+    const again = (subtype, o) => out({ type: "system", subtype, task_id: "again", ...o, ...base() }), start = { description: "Resumed agent", task_type: "local_agent" };
+    again("task_started", start); again("task_notification", { status: "completed", output_file: "", summary: "x" }); again("task_started", start);
+    await new Promise((r) => (stopTask = r));
+    task("task_updated", { patch: { status: "killed" } }); task("task_notification", { status: "stopped", output_file, summary: "Stopped by the user" }); say("task over");
+  } else if (text.startsWith("verify:plan")) {
+    const id = "toolu_" + crypto.randomUUID();
+    out({ type: "assistant", message: { id: "msg_" + crypto.randomUUID(), type: "message", role: "assistant", model: "claude-gia", content: [{ type: "tool_use", id, name: "ExitPlanMode", input: { plan: '# Ship it\n\n- first <img src=x onerror="window.HACKED=1">', planFilePath: "/nowhere/plan.md" } }], usage: { input_tokens: 1, output_tokens: 1 } }, ...base() });
+    out({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] }, ...base() }); say("planned");
+  }
   else if (text.startsWith("verify:background")) { // trả lời xong nhưng workflow còn chạy nền: không bao giờ báo "idle"
     background = true; out({ type: "system", subtype: "session_state_changed", state: "running", ...base() }); say("working in the background");
     if (text.endsWith("replying")) await new Promise((r) => (endReply = r)); // còn đang trả lời cho tới khi bị ngắt
@@ -76,7 +91,7 @@ const answers = {
   initialize: { commands: [{ name: "compact", description: "Compact the conversation", argumentHint: "" }, { name: "fast", description: "Toggle fast mode", argumentHint: "[on|off]" }, { name: "export", description: "Export of this project", argumentHint: "" }], agents: [], output_style: "default", available_output_styles: ["default"], models, account: {}, pid: process.pid },
   get_settings: { applied: { model: chosen ? "claude-opus-8" : "claude-opus-9-1", effort: "medium", ultracode: false, ultracodeAvailable: !chosen } },
   mcp_status: { mcpServers: [{ name: "claudinho", status: "connected" }] },
-  get_context_usage: { totalTokens: 21000, maxTokens: 200000, percentage: 10.5, model: "claude-gia", categories: [{ name: "Messages", tokens: 21000, color: "blue" }], memoryFiles: [] },
+  get_context_usage: { totalTokens: 21000, maxTokens: 200000, percentage: 10.5, model: "claude-gia", categories: [{ name: "Messages", tokens: 21000, color: "blue" }], memoryFiles: fs.existsSync("CLAUDE.md") ? [{ path: process.cwd() + "/CLAUDE.md", type: "Project", tokens: 42 }] : [] },
   get_usage: { subscription_type: "pro", rate_limits_available: true, rate_limits: { five_hour: { utilization: 42, resets_at: new Date(Date.now() + 5400e3).toISOString() }, seven_day: { utilization: 17, resets_at: new Date(Date.now() + 3 * 864e5).toISOString() } }, session: { total_cost_usd: 0, total_lines_added: 0, total_lines_removed: 0, total_api_duration_ms: 0 } },
 };
 let busy = Promise.resolve();
@@ -91,6 +106,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       return;
     }
     out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: answers[m.request.subtype] || {} } });
+    if (m.request.subtype === "stop_task" && m.request.task_id === "task1") stopTask?.();
     if (m.request.subtype === "interrupt") endReply?.();
     // như bản thật: bị ngắt lúc đang trả lời thì báo kết quả lỗi rồi thoát với mã 1. Có việc chạy nền thì không thoát, để thử app tự tắt nó
     if (m.request.subtype === "interrupt" && !background) process.stdout.write(JSON.stringify({ type: "result", subtype: "error_during_execution", is_error: true, duration_ms: 5, duration_api_ms: 5, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 10, output_tokens: 5 }, modelUsage: {}, permission_denials: [], errors: [], ...base() }) + "\n", () => process.exit(1));
