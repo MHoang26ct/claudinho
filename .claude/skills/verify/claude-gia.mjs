@@ -8,6 +8,12 @@ const args = process.argv.slice(2), arg = (n) => { const i = args.indexOf(n); re
 const log = (o) => fs.appendFileSync(process.env.VERIFY_LOG, JSON.stringify({ pid: process.pid, ...o }) + "\n");
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 if (args.includes("--version")) { console.log("2.1.999 (Claude Code)"); process.exit(0); }
+// claude --desktop --resume <id>: như bản thật, chỉ chạy khi có terminal, rồi in một dòng và thoát
+if (args.includes("--desktop")) {
+  log({ kind: "desktop", resume: arg("--resume"), tty: !!process.stdout.isTTY, cwd: process.cwd(), key: process.env.ANTHROPIC_API_KEY || null });
+  if (!process.stdout.isTTY || arg("--resume").startsWith("3333")) { console.log(process.stdout.isTTY ? "--desktop requires signing in with a Claude account." : "--desktop opens the Claude Desktop app and can't run non-interactively"); process.exit(1); }
+  console.log(`Opening session ${arg("--resume")} in Claude Desktop`); process.exit(0);
+}
 const session = arg("--resume") || arg("--session-id") || crypto.randomUUID();
 log({ kind: "start", resume: arg("--resume"), mode: arg("--permission-mode"), model: arg("--model"), effort: arg("--effort"), settings: arg("--settings"), wait: process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS ?? null, cwd: process.cwd(), key: process.env.ANTHROPIC_API_KEY || null });
 
@@ -25,7 +31,9 @@ const models = [
 ];
 // File <VERIFY_LOG>.padrao: cài đặt Claude Code của người dùng đã chọn sẵn Opus 8, dòng "default" thì vẫn ghi Opus 9.1 như bản thật
 const chosen = fs.existsSync(process.env.VERIFY_LOG + ".padrao");
-let background = false, endReply = null;
+let background = false, endReply = null, turns = 0;
+// Những lệnh bản thật từ chối khi chạy qua SDK
+const REFUSED = /^\/(btw|resume|diff|rewind|branch|export|plan|copy|help|desktop|tasks|memory)\b/;
 
 const waiting = new Map();
 const ask = (tool_name, input) => new Promise((resolve) => {
@@ -43,7 +51,7 @@ function say(text) {
   out({ type: "assistant", message: { id: "msg_" + crypto.randomUUID(), type: "message", role: "assistant", model: "claude-gia", content: [{ type: "text", text }], usage: { input_tokens: 10, output_tokens: 5 } }, ...base() });
 }
 async function turn(text) {
-  log({ kind: "message", text, session });
+  log({ kind: "message", text, session }); turns++;
   out({ type: "system", subtype: "init", cwd: process.cwd(), model: "claude-gia", permissionMode: arg("--permission-mode") || "default", tools: [], mcp_servers: [], slash_commands: [], apiKeySource: "none", output_style: "default", skills: [], plugins: [], claude_code_version: "2.1.999", ...base() });
   if (text.startsWith("verify:permission")) {
     const r = text.endsWith("long") ? await ask("Workflow", { script: "x".repeat(8000) + "END" }) : await ask("Bash", { command: "rm -rf /tmp/verify-khong-co-that" });
@@ -54,6 +62,7 @@ async function turn(text) {
     log({ kind: "answer", behavior: r?.behavior, answers: r?.updatedInput?.answers });
     say("thanks");
   } else if (text.startsWith("verify:html")) say('**bold** <img src=x onerror="window.HACKED=1"> done');
+  else if (REFUSED.test(text)) say(`${text.split(" ")[0]} isn't available in this environment.`);
   else if (text.startsWith("verify:hang")) return;
   else if (text.startsWith("verify:background")) { // trả lời xong nhưng workflow còn chạy nền: không bao giờ báo "idle"
     background = true; out({ type: "system", subtype: "session_state_changed", state: "running", ...base() }); say("working in the background");
@@ -64,7 +73,7 @@ async function turn(text) {
 }
 
 const answers = {
-  initialize: { commands: [{ name: "compact", description: "Compact the conversation", argumentHint: "" }], agents: [], output_style: "default", available_output_styles: ["default"], models, account: {}, pid: process.pid },
+  initialize: { commands: [{ name: "compact", description: "Compact the conversation", argumentHint: "" }, { name: "fast", description: "Toggle fast mode", argumentHint: "[on|off]" }], agents: [], output_style: "default", available_output_styles: ["default"], models, account: {}, pid: process.pid },
   get_settings: { applied: { model: chosen ? "claude-opus-8" : "claude-opus-9-1", effort: "medium", ultracode: false, ultracodeAvailable: !chosen } },
   mcp_status: { mcpServers: [{ name: "claudinho", status: "connected" }] },
   get_context_usage: { totalTokens: 21000, maxTokens: 200000, percentage: 10.5, model: "claude-gia", categories: [{ name: "Messages", tokens: 21000, color: "blue" }], memoryFiles: [] },
@@ -74,7 +83,13 @@ let busy = Promise.resolve();
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
   let m; try { m = JSON.parse(line); } catch { return; }
   if (m.type === "control_request") {
-    if (!["initialize", "mcp_message"].includes(m.request.subtype)) log({ kind: "control", subtype: m.request.subtype });
+    if (!["initialize", "mcp_message"].includes(m.request.subtype)) log({ kind: "control", subtype: m.request.subtype, ...(m.request.question ? { question: m.request.question, history: m.request.history || [] } : {}) });
+    if (m.request.subtype === "side_question") {
+      // "orphan": lượt đang chạy kết thúc trước khi kịp trả lời, nên câu hỏi không bao giờ có hồi âm từ tiến trình này
+      if (m.request.question.includes("orphan") && turns) return;
+      out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: { response: `side: **${m.request.question}** <img src=x onerror="window.HACKED=1">`, synthetic: false } } });
+      return;
+    }
     out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: answers[m.request.subtype] || {} } });
     if (m.request.subtype === "interrupt") endReply?.();
     // như bản thật: bị ngắt lúc đang trả lời thì báo kết quả lỗi rồi thoát với mã 1. Có việc chạy nền thì không thoát, để thử app tự tắt nó

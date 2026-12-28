@@ -44,6 +44,8 @@ const idle = () => until(() => js("!rodando"));
 // Gõ rồi Enter; trả về vị trí trong log trước khi gửi
 async function send(t) { await idle(); const from = log().length; await type(t); await enter(); return from; }
 const sent = (from, t) => until(() => log().slice(from).find((l) => l.kind === "message" && l.text === t));
+// Tin người dùng gửi, trừ yêu cầu đặt tên mà app tự gửi sau khi một cuộc mới trả lời xong
+const messages = (from) => log().slice(from).filter((l) => l.kind === "message" && !l.text.startsWith("Write a short title"));
 const startOf = (m) => log().find((l) => l.kind === "start" && l.pid === m?.pid);
 
 let failed = 0;
@@ -179,6 +181,47 @@ await step("Nhân bản cuộc khác thì không mang Ultracode theo", async () 
 await step("Thẻ xin quyền hiện đủ nội dung dài", async () => {
   await send("verify:permission long"); await until(() => count(".perm .btn")); const shown = await js(`document.querySelector(".perm pre").textContent.includes("END")`);
   await click(".perm .btn", -1); await idle(); return [shown, { thấy_đoạn_cuối: shown }];
+});
+await step("/btw hỏi phụ được cả lúc Claude đang bận, không chen vào cuộc trò chuyện", async () => {
+  const win = '.janelinha[data-id="btw"]', asked = (from, q) => until(() => log().slice(from).find((l) => l.kind === "control" && l.subtype === "side_question" && l.question === q)), shows = (q) => until(async () => (await text(win))?.includes(`side: ${q}`));
+  await idle(); await js(`abreSessao(${S(KEEP)}, "keep me")`); await until(async () => (await text("#col"))?.includes("first answer"));
+  const from = await send("/btw what is this"), one = await asked(from, "what is this"), seen = await shows("what is this"), start = startOf(one);
+  // hỏi nối tiếp ngay trong khung: câu trước đi kèm
+  await js(`document.querySelector(${S(win + " textarea")}).focus()`); await cdp("Input.insertText", { text: "and then" }); await enter();
+  const two = await asked(from, "and then"); await shows("and then");
+  const leaked = (await text("#col")).includes("what is this") || messages(from).length > 0;
+  // lúc Claude đang chờ xin quyền: tiến trình đang chạy trả lời, không xếp hàng
+  const busyFrom = await send("verify:permission btw"); await until(() => count(".perm .btn")); await type("/btw while busy"); await enter();
+  const busy = await asked(busyFrom, "while busy"), busySeen = await shows("while busy"), queued = await count("#fila .na-fila");
+  await type("/btw orphan"); await enter(); await asked(busyFrom, "orphan"); await click(".perm .btn", -1); const retried = await shows("orphan"); await idle();
+  const hacked = await js("window.HACKED ?? null");
+  await sleep(500); await click("#nova"); await until(() => js("sessaoAtual === null")); const cleared = !(await text(win))?.includes("side:");
+  await click(`${win} header .fechar`); await sleep(300);
+  return [!!seen && start?.resume === KEEP && /"disableAllHooks":true/.test(start?.settings) && S(two?.history?.map((h) => h.question)) === S(["what is this"]) && !leaked && !!busySeen && busy?.pid === messages(busyFrom)[0]?.pid && queued === 0 && !!retried && hacked === null && cleared,
+    { trả_lời: !!seen, nối_vào: start?.resume?.slice(0, 8), hook: start?.settings, câu_trước: two?.history?.length, lọt_vào_chat: leaked, lúc_bận: !!busySeen, xếp_hàng: queued, lượt_xong_giữa_chừng: !!retried, mã_đã_chạy: hacked, cuộc_mới_thì_trống: cleared }];
+});
+await step("Lệnh / mà app đã có chức năng thì chạy ngay, không gửi cho Claude Code", async () => {
+  await idle(); await js(`abreSessao(${S(KEEP)}, "keep me")`); await until(async () => (await text("#col"))?.includes("first answer"));
+  const from = log().length, got = {}, run = async (t, check) => { await type(t); await enter(); got[t] = !!(await until(check, 3000)); };
+  await run("/diff", () => count('.janelinha.on[data-id="alteracoes"]')); await click('.janelinha[data-id="alteracoes"] header .fechar');
+  await run("/help", () => js(`creditos.classList.contains("on") && creditosCaixa.innerText.includes("Shortcuts")`)); await js("fechaCreditos()");
+  await run("/resume evil", () => js(`document.activeElement.id === "busca" && document.getElementById("busca").value === "evil"`)); await js(`(() => { const b = document.getElementById("busca"); b.value = ""; b.dispatchEvent(new Event("input")); })()`);
+  await js("window.COPIED = null; navigator.clipboard.writeText = async (t) => { window.COPIED = t; }"); await run("/copy", () => js(`window.COPIED === "first answer"`));
+  await run("/plan", () => /"modo": "plan"/.test(config())); await js(`vivo.config({ modo: "default" })`);
+  await run("/rewind", () => js(`document.getElementById("banner").classList.contains("on") || !!document.querySelector(".desfaz-card")`));
+  await run("/branch my copy", () => js(`document.getElementById("titulo").textContent === "my copy" && sessaoAtual !== ${S(KEEP)}`));
+  await js(`(async () => { const id = sessaoAtual; await novaConversa(); await vivo.apagar(id); await carregaSessoes(); })()`);
+  const passed = messages(from).map((l) => l.text);
+  await type("/"); const listed = await until(async () => { const l = await js(`[...document.querySelectorAll("#comandos .cmd b")].map((b) => b.textContent)`); return l.includes("/compact") && l; }) || [];
+  await js(`entrada.value = ""; fechaComandos()`);
+  const missing = ["/btw", "/diff", "/help", "/resume", "/copy", "/plan", "/rewind", "/branch", "/export", "/desktop"].filter((c) => !listed.includes(c));
+  return [Object.values(got).every(Boolean) && !passed.length && !missing.length && !listed.includes("/fast"), { ...got, gửi_nhầm: passed, thiếu_trong_menu: missing, còn_fast: listed.includes("/fast") }];
+});
+await step("Open in Claude chuyển đúng cuộc trò chuyện sang app Claude, lỗi thì báo", async () => {
+  const hand = async (id) => { const from = log().length; await js(`menuSessao(document.getElementById("nova"), sessoes.find((s) => s.id === ${S(id)}))`); await click('#menu [data-a="claude"]'); return until(() => last("desktop", from)); };
+  await idle(); const good = await hand(KEEP), says = await until(() => js(`(() => { const b = document.getElementById("banner"); return b.classList.contains("on") && b.textContent.includes("Claude app") && b.textContent; })()`));
+  await hand(EVIL); const error = await until(() => js(`(() => { const b = document.getElementById("banner"); return b.classList.contains("erro") && b.textContent; })()`));
+  return [good?.resume === KEEP && good.tty && good.cwd === fs.realpathSync(path.join(work, "project")) && good.key === null && !!says && /requires signing in/.test(error), { cuộc: good?.resume?.slice(0, 8), có_terminal: good?.tty, báo: says, lỗi: error }];
 });
 await step("Khóa API được mã hóa, và chỉ dùng khi chọn đăng nhập bằng khóa", async () => {
   const KEY = "sk-ant-verify-khong-that"; await idle();
