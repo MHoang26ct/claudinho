@@ -392,16 +392,24 @@ function arquivoDaSessao(id, dir) {
 // Every message of a conversation, in order. Each line points at the one
 // before it, but when Claude Code compacts the context the link is cut and only
 // `logicalParentUuid` says what came before. The SDK's reader stops at that cut
-// and returns the part after the last compaction, so the file is read here.
+// and returns the part after the last compaction, so the file is read here: a
+// piece at a time, since a long one would hold up every window (and only at
+// "\n": readline also cuts at U+2028, which JSON leaves inside a string).
 async function mensagens(id, dir) {
   const arquivo = arquivoDaSessao(id, dir);
   if (!arquivo) return getSessionMessages(id, dir ? { dir } : undefined);
   const linhas = [], onde = new Map();
-  for (const l of (await fs.promises.readFile(arquivo, "utf8")).split("\n")) {
-    if (!l) continue;
-    let m; try { m = JSON.parse(l); } catch { continue; }
+  const le = (l) => {
+    if (!l) return;
+    let m; try { m = JSON.parse(l); } catch { return; }
     if (m.uuid && !m.isSidechain) { onde.set(m.uuid, linhas.length); linhas.push(m); }
+  };
+  let resto = "";
+  for await (const pedaco of fs.createReadStream(arquivo, { encoding: "utf8", highWaterMark: 1 << 19 })) {
+    const ls = pedaco.split("\n"); ls[0] = resto + ls[0]; resto = ls.pop();
+    ls.forEach(le);
   }
+  le(resto);
   const fala = (m) => m.type === "user" || m.type === "assistant";
   const antes = (i) => { do i--; while (i >= 0 && !fala(linhas[i])); return i; };
   const caminho = new Set(), respostas = new Set();
@@ -434,7 +442,8 @@ async function historico(id, dir) {
     const f = m.attachment;
     if (f?.type === "queued_command" && f.commandMode === "prompt" && !f.isMeta && (f.origin?.kind ?? "human") === "human") {
       const partes = Array.isArray(f.prompt) ? f.prompt : [{ type: "text", text: String(f.prompt || "") }];
-      out.push({ papel: "eu", texto: digitado(partes.filter((b) => b.type === "text").map((b) => b.text).join("\n")), imagens: partes.filter((b) => b.type === "image").length, uuid: f.source_uuid, quando: f.timestamp || m.timestamp });
+      const texto = digitado(partes.filter((b) => b.type === "text").map((b) => b.text).join("\n")), imagens = partes.filter((b) => b.type === "image").length;
+      if (texto || imagens) out.push({ papel: "eu", texto, imagens, uuid: f.source_uuid, quando: f.timestamp || m.timestamp });
       continue;
     }
     const c = m.message?.content;

@@ -103,11 +103,14 @@ const vidros = (() => {
     if (multiplica(p)) { tom = tom.map((v, i) => Math.round(v * (1 - p.forca + (p.forca * t[i]) / 255))); return `rgba(${tom}, ${cobre})`; }
     return `linear-gradient(rgba(${t}, ${p.forca}) 0 0), rgba(${tom}, ${cobre})`;
   }
-  const NADA = "{ background: transparent; backdrop-filter: none !important; }";
+  // Without the glass, what opens over other text or asks for approval turns
+  // solid, so it can still be read; the rest leaves the wallpaper bare.
+  const SOLIDAS = { janelas: 1, cartoes: 1 };
+  const semVidro = (parte) => `{ background: ${SOLIDAS[parte === "previa" ? previa : parte] ? "var(--menu)" : "transparent"}; backdrop-filter: none !important; }`;
   function regras(base, seletor, parte, p) {
     const so = `${base} :is(${seletor})`;
-    if (p.mostra === "nunca") return `${so} ${NADA}`;
-    return `${so} { background: var(--vd-brilho, none) 0 0 / 100% 100% border-box no-repeat, ${fundo(p)}; backdrop-filter: ${filtro(parte, p)}; }` + (p.mostra === "ativa" ? `\n${base}.sem-foco :is(${seletor}) ${NADA}` : "");
+    if (p.mostra === "nunca") return `${so} ${semVidro(parte)}`;
+    return `${so} { background: var(--vd-brilho, none) 0 0 / 100% 100% border-box no-repeat, ${fundo(p)}; backdrop-filter: ${filtro(parte, p)}; }` + (p.mostra === "ativa" ? `\n${base}.sem-foco :is(${seletor}) ${semVidro(parte)}` : "");
   }
   const proprio = (p) => p && p.estilo !== "padrao" && VIDRO_ESTILOS[p.estilo];
   function escreve() {

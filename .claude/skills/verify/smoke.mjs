@@ -158,13 +158,26 @@ await step("Cuộc trò chuyện đã bị nén vẫn hiện đủ từ đầu",
     { type: "system", subtype: "compact_boundary", content: "Conversation compacted", parentUuid: null, logicalParentUuid: id(1), compactMetadata: { trigger: "auto", preTokens: 1 } },
     { ...user("summary written for Claude"), isCompactSummary: true },
     { type: "attachment", attachment: { type: "queued_command", commandMode: "prompt", prompt: "sent while busy", source_uuid: id(9) } },
-    claude(5, "late answer"),
+    // chỉ có ghi chú cho Claude thì không phải tin của người dùng: không được hiện bong bóng trống
+    { type: "attachment", attachment: { type: "queued_command", commandMode: "prompt", prompt: "<system-reminder>\nnote for Claude\n</system-reminder>", source_uuid: id(8) } },
+    // U+2028 nằm giữa một dòng JSON, không phải chỗ xuống dòng
+    claude(6, "late\u2028answer"),
   ].map((l, i) => S({ parentUuid: i ? id(i - 1) : null, isSidechain: false, userType: "external", cwd, sessionId, version: "2.1.999", uuid: id(i), timestamp: new Date(Date.now() + i * 1000).toISOString(), ...l }));
   fs.writeFileSync(path.join(work, "claude/projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), sessionId + ".jsonl"), lines.join("\n") + "\n");
-  await js(`abreSessao(${S(sessionId)}, "compacted")`); await until(async () => (await text("#col"))?.includes("late answer"));
-  const got = await js(`[...document.querySelectorAll("#col .msg")].map((e) => e.querySelector(".corpo")?.innerText.trim() || e.innerText.trim())`);
+  await js(`abreSessao(${S(sessionId)}, "compacted")`); await until(async () => /late\sanswer/.test(await text("#col")));
+  const got = (await js(`[...document.querySelectorAll("#col .msg")].map((e) => e.querySelector(".corpo")?.innerText.trim() || e.innerText.trim())`)).map((t) => t.replace(/\s+/g, " "));
   const want = ["/batch before the cut", "early answer", "sent while busy", "late answer"], at = want.map((w) => got.findIndex((g) => g.includes(w)));
-  return [at.every((x, i) => x >= 0 && (!i || x > at[i - 1])) && !got.some((g) => g.includes("summary written")), got];
+  return [at.every((x, i) => x >= 0 && (!i || x > at[i - 1])) && !got.some((g) => !g || g.includes("summary written")), got];
+});
+await step("Tắt kính thì menu và thẻ xin quyền vẫn có nền đặc", async () => {
+  const got = await js(`(async () => {
+    const before = VIS.vidros, out = {}, card = document.createElement("div"); card.className = "perm"; document.getElementById("col").append(card);
+    aplica(THEMES.findIndex((t) => !t.light));
+    VIS.vidros = Object.fromEntries(Object.keys(VIDRO_PARTES).map((p) => [p, { estilo: "liquido", mostra: "nunca" }])); await aplicaVisual(); await new Promise((r) => setTimeout(r, 400));
+    for (const [name, e] of [["menu", document.getElementById("menu")], ["theme", document.getElementById("picker")], ["xin_quyền", card]]) out[name] = getComputedStyle(e).backgroundColor;
+    card.remove(); VIS.vidros = before; await aplicaVisual(); return out;
+  })()`);
+  return [Object.values(got).every((c) => /^rgb\(/.test(c)), got];
 });
 await step("Kính sáng hay tối đổi cả màu kính, và bong bóng tin làm mờ được hình nền", async () => {
   const got = await js(`(async () => {
