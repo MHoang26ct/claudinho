@@ -9,25 +9,42 @@ import { z } from "zod";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import os from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { montaMenu } from "./menu.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 // ---- which Claude Code runs, and how it signs in --------------------------------------
 // The installer does not carry Claude Code: the app uses the one the person
-// installed (which claude, or the native installer's folder). In
+// installed (the usual folders, the PATH, then the login shell's PATH). In
 // development the SDK's own copy is the fallback. Sign-in is Claude Code's own
 // login, or an Anthropic API key the person saves here (encrypted by the OS).
-let claudeExe;
+let claudeExe, pathShell = "";
+const CASA = os.homedir();
+const PASTAS_CLAUDE = [path.join(CASA, ".local", "bin"), path.join(CASA, ".claude", "local"), "/opt/homebrew/bin", "/usr/local/bin"];
+const executavel = (c) => { try { fs.accessSync(c, fs.constants.X_OK); return fs.statSync(c).isFile(); } catch { return false; } };
+// An app opened from Finder gets a minimal PATH; the login shell knows the
+// real one (nvm, npm prefixes…). The marks tell it from whatever else the
+// shell prints. It runs in a session of its own and has 3 s to answer.
+function pathDoShell() {
+  let sh = process.env.SHELL;
+  try { sh ||= os.userInfo().shell; } catch {}
+  const r = spawnSync(sh || "/bin/zsh", ["-i", "-l", "-c", "echo; echo @@vivo; /usr/bin/printenv PATH; echo @@vivo"], { encoding: "utf8", timeout: 3000, killSignal: "SIGKILL", detached: true, stdio: ["ignore", "pipe", "ignore"] });
+  return /@@vivo\n(.+)\n@@vivo/.exec(r.stdout || "")?.[1].trim() || "";
+}
 function acharClaude() {
   if (claudeExe !== undefined) return claudeExe;
-  const candidatos = [process.env.CLAUDE_CODE_PATH, path.join(os.homedir(), ".local", "bin", "claude")];
-  try { candidatos.push(execFileSync("which", ["claude"], { encoding: "utf8" }).trim()); } catch {}
-  claudeExe = candidatos.filter(Boolean).find((c) => { try { return fs.statSync(c).isFile(); } catch { return false; } }) || null;
+  const nasPastas = (pastas) => pastas.filter(path.isAbsolute).map((d) => path.join(d, "claude")).find(executavel);
+  claudeExe = [process.env.CLAUDE_CODE_PATH].filter(Boolean).find(executavel) || nasPastas(PASTAS_CLAUDE);
+  if (!claudeExe) claudeExe = (spawnSync("/usr/bin/which", ["claude"], { encoding: "utf8" }).stdout || "").trim() || undefined;
+  if (!claudeExe) { pathShell = pathDoShell(); claudeExe = nasPastas(pathShell.split(":")) || null; }
   return claudeExe;
 }
+// The PATH Claude Code and what it starts get: a claude installed with npm
+// needs the node that sits next to it.
+const pathFilhos = (exe) => [...new Set([...(process.env.PATH || "").split(":"), exe && path.dirname(exe), ...pathShell.split(":"), ...PASTAS_CLAUDE, "/usr/bin", "/bin", "/usr/sbin", "/sbin"].filter(Boolean))].join(":");
 const temClaudeEmbutido = () => { try { return fs.existsSync(path.join(path.dirname(fileURLToPath(import.meta.resolve("@anthropic-ai/claude-agent-sdk"))), "..", "claude-agent-sdk-" + process.platform + "-" + process.arch)); } catch { return false; } };
 function chaveApi() {
   if (!config.chaveApi) return "";
@@ -36,11 +53,12 @@ function chaveApi() {
 // every query goes through here: the person's Claude Code and the chosen sign-in
 function query(args) {
   const exe = acharClaude();
-  if (!exe && !temClaudeEmbutido()) throw new Error("Não encontrei o Claude Code neste computador. Instale em code.claude.com/docs/en/setup e abra o Claudinho de novo.");
-  const extra = {};
+  if (!exe && !temClaudeEmbutido()) { claudeExe = undefined; throw new Error("Claude Code was not found on this Mac. Install it from code.claude.com/docs/en/setup, then try again."); }
+  // options.env replaces the environment, so it starts from the app's own
+  const extra = { env: { ...process.env, PATH: pathFilhos(exe) } };
   if (exe) extra.pathToClaudeCodeExecutable = exe;
   const chave = config.entrar === "chave" ? chaveApi() : "";
-  if (chave) extra.env = { ...process.env, ANTHROPIC_API_KEY: chave };
+  if (chave) extra.env.ANTHROPIC_API_KEY = chave;
   return querySdk({ ...args, options: { ...extra, ...args.options } });
 }
 const configPath = () => path.join(app.getPath("userData"), "config.json");
@@ -267,12 +285,12 @@ function copiaPessoal(tipo, origem, nome) {
 }
 const arquivoPessoal = (tipo, id) => path.join(pastaPessoal(tipo), path.basename(String(id)));
 
-// The window icon: the person's own, or the mosaic mark.
+// The Dock icon: the person's own, or the default one.
 function aplicaIcone() {
   const id = config.visual?.icone;
   let img = id ? nativeImage.createFromPath(arquivoPessoal("icone", id)) : null;
-  if (!img || img.isEmpty()) img = nativeImage.createFromPath(path.join(here, "icone.png"));
-  for (const j of janelas.values()) try { j.win.setIcon(img); } catch {}
+  if (!img || img.isEmpty()) img = nativeImage.createFromPath(path.join(here, "icone-512.png"));
+  try { app.dock.setIcon(img); } catch {}
 }
 
 async function turno(j, texto, anexos) {
@@ -386,12 +404,14 @@ async function historico(id, dir) {
 }
 
 // A window; with a session id it opens straight on that conversation.
+let testesFeitos = false;    // the VIVO_* hooks run once, not in every reopened window
 function criarJanela(sessao) {
   const win = new BrowserWindow({
     width: sessao ? 1180 : 1440, height: sessao ? 820 : 920, minWidth: 940, minHeight: 620,
     backgroundColor: "#262624",
     title: config.visual?.nome || "Claudinho",
-    titleBarStyle: "hidden",
+    // the traffic lights, 14 px high, centred in the 46 px top bar
+    titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 },
     webPreferences: { preload: path.join(here, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: !!process.env.VIVO_GRAVAR },
   });
   // VIVO_GRAVAR="pasta" (tests and demo videos): the window renders offscreen
@@ -422,6 +442,10 @@ function criarJanela(sessao) {
     janelas.delete(id);
     if (principal === j) principal = janelas.values().next().value || null;
   });
+  // in full screen the traffic lights go away and app.css takes their room back
+  const telaCheia = () => win.webContents.send("tela_cheia", win.isFullScreen());
+  win.on("enter-full-screen", telaCheia); win.on("leave-full-screen", telaCheia);
+  win.webContents.on("did-finish-load", telaCheia);
   win.loadFile(path.join(here, "renderer", "index.html"), sessao ? { query: { sessao } } : undefined);
   aplicaIcone();
   win.on("page-title-updated", (e) => { if (config.visual?.nome) { e.preventDefault(); win.setTitle(config.visual.nome); } });
@@ -431,7 +455,8 @@ function criarJanela(sessao) {
   win.webContents.on("unresponsive", () => console.log("[janela] travou"));
   win.webContents.on("did-finish-load", () => {
     console.log("[janela] carregada");
-    if (j !== principal || sessao) return;
+    if (j !== principal || sessao || testesFeitos) return;
+    testesFeitos = true;
     // VIVO_TESTE="..." sends that message on start: an end-to-end check.
     // VIVO_MOTION="arquivo" imports an ASCII Motion file on start.
     if (process.env.VIVO_MOTION) { try { console.log("[motion]", importaMotion(process.env.VIVO_MOTION)); } catch (e) { console.log("[motion] erro:", e.message); } }
@@ -448,7 +473,7 @@ function criarJanela(sessao) {
         for (const p of m) por[p.type] = (por[p.type] || 0) + p.cpu.percentCPUUsage;
         console.log("[metricas]", JSON.stringify(Object.fromEntries(Object.entries(por).map(([k, v]) => [k, +v.toFixed(1)]))), "total", m.reduce((a, p) => a + p.cpu.percentCPUUsage, 0).toFixed(1));
       }
-      if (process.env.VIVO_FOTO) fs.writeFileSync(process.env.VIVO_FOTO, (await win.webContents.capturePage()).toPNG());
+      if (process.env.VIVO_FOTO && !win.isDestroyed()) fs.writeFileSync(process.env.VIVO_FOTO, (await win.webContents.capturePage()).toPNG());
     }, 4500);
     if (process.env.VIVO_TESTE) turno(j, process.env.VIVO_TESTE, process.env.VIVO_ANEXO ? [{ caminho: process.env.VIVO_ANEXO }] : []);
   });
@@ -765,14 +790,17 @@ function vigiaSessoes() {
   for (const d of pastasDoApp()) try { fs.watch(d, { recursive: true }, avisa); } catch {}
 }
 
-// Ctrl+Shift+Space brings the window up from anywhere (and hides it again).
+// The app's window in front, or a new one when they are all closed.
+function mostraJanela() {
+  const win = principal?.win;
+  app.focus({ steal: true });
+  if (!win) { criarJanela(); return; }
+  if (win.isMinimized()) win.restore(); win.show(); win.focus();
+}
+// ⇧⌘Space brings the window up from anywhere (and hides the app again).
 function atalhoGlobal() {
-  globalShortcut.register("Control+Shift+Space", () => {
-    const win = (BrowserWindow.getFocusedWindow() && janelas.get(BrowserWindow.getFocusedWindow().webContents.id)?.win) || principal?.win;
-    if (!win) return;
-    if (win.isFocused()) win.minimize();
-    else { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
-  });
+  const ok = globalShortcut.register("Command+Shift+Space", () => { if (BrowserWindow.getFocusedWindow()) app.hide(); else mostraJanela(); });
+  if (!ok) console.log("[atalho] could not register Command+Shift+Space: another app may be using it");
 }
 
 // the canvases and videos go straight to the GPU
@@ -782,12 +810,12 @@ app.commandLine.appendSwitch("enable-zero-copy");
 // touch the person's settings and can run with the app open.
 if (process.env.VIVO_PASTA || process.env.VIVO_JS) app.setPath("userData", path.join(app.getPath("appData"), process.env.VIVO_PERFIL || "Claudinho-teste"));
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on("second-instance", () => {
-  const w = principal?.win; if (!w) return;
-  if (w.isMinimized()) w.restore(); w.show(); w.focus();
-});
+app.on("second-instance", () => { if (app.isReady()) mostraJanela(); });
 app.whenReady().then(() => {
-  lerConfig(); criarJanela(); atalhoGlobal(); vigiaSessoes();
+  lerConfig(); montaMenu(criarJanela); criarJanela(); atalhoGlobal(); vigiaSessoes();
+  // a click on the Dock icon
+  app.on("activate", (_e, temVisivel) => { if (!temVisivel) mostraJanela(); });
 });
 app.on("will-quit", () => globalShortcut.unregisterAll());
-app.on("window-all-closed", () => app.quit());
+// macOS: closing every window keeps the app alive (without a listener Electron quits)
+app.on("window-all-closed", () => {});
