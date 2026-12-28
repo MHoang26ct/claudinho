@@ -97,6 +97,7 @@ if (!window.vivo) {
     conta: async () => ({ entrar: "login", temChave: false, claude: "/Users/you/.local/bin/claude" }),
     contaSalvar: async (d) => ({ ...(d.entrar ? { entrar: d.entrar } : {}), ...("chave" in d ? { temChave: !!d.chave } : {}) }),
     novidades: async () => [],
+    modelos: async () => ({ semWorkflows: false, modelos: [["", "Default", "Opus · For complex work"], ["opus", "Opus", "For complex work"], ["haiku", "Haiku", "Fastest for quick answers"], ["old", "An older model", "For complex work", true]].map(([valor, nome, descricao, antigo]) => ({ valor, resolve: valor, nome, descricao, antigo: !!antigo, esforcos: ["low", "medium", "high", "xhigh", "max"] })) }),
     responder: async () => { emite({ tipo: "fim", ok: true }); emite({ tipo: "parado" }); },
     desfazer: async (u, simular) => ({ canRewind: true, filesChanged: ["/Users/you/projects/example/index.html"], insertions: 3, deletions: 1 }),
     aoEvento: (f) => ouvintes.push(f),

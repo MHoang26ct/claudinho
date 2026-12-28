@@ -44,7 +44,7 @@ npm run dist       # builds the .dmg and .zip for arm64 and x64 in dist/
 
 ### Messages
 
-- **Model, permissions and effort**: each menu explains its options. With permissions on "Ask", every tool that needs approval appears as a card with Allow, Always this session and Deny. Effort sets how much Claude thinks, from Default to Max.
+- **Model, permissions and effort**: each menu explains its options. With permissions on "Ask", every tool that needs approval appears as a card with Allow, Always this session and Deny. Models come from your own Claude Code, so new ones show up by themselves; older ones are under More models. Effort sets how much Claude thinks, from Default to Max, and Ultracode lets it split a big task among many agents, for that conversation only.
 - **Attachments**: use the paperclip, drag files into the window or paste images (⌘ V). Images go to Claude; it opens other files by their path. Large pasted texts become an attachment you can open and edit.
 - **Commands**: type `/` for the app's commands and Claude Code's (skills, `/compact`, `/review`…). Arrows choose, Tab completes, Enter runs. `/new` starts a conversation. `!command` asks Claude to run something in the terminal.
 - **Answers**: copy, read aloud, or **branch from here** (a new conversation from that answer; the original stays as it was). Long answers come folded, with an index of their headings.
