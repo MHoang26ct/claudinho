@@ -1,6 +1,7 @@
 // The details panel on the right, like the Claude app's: where Claude is
 // working, how the context is filling up (by category, with a compact
 // button), which connectors are up, and the files this conversation changed.
+// Changes is in mudancas.js; background tasks, plan and memory in tarefas.js.
 // It refreshes when opened and after each turn.
 
 const info = document.createElement("aside");
@@ -12,6 +13,8 @@ botaoInfo.innerHTML = svg('<rect x="3.5" y="4.5" width="17" height="15" rx="3"/>
 $("som").before(botaoInfo);
 
 const abertas = new Set(le("infoAbertas", ["ambiente", "contexto", "conectores", "saidas"]));
+// sections added after someone already chose which ones stay open start open
+if (!le("infoSecoes2", false)) { for (const id of ["mudancas", "tarefas", "plano"]) abertas.add(id); guarda("infoSecoes2", true); }
 const k = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "") + "M" : n >= 1000 ? (n / 1000).toFixed(1).replace(".0", "") + "k" : String(n));
 // Category colours: messages blue, built-in tools orange, connector tools
 // teal, the rest grey (free space darker).
@@ -25,6 +28,7 @@ function secao(id, titulo, extra, corpo) {
 let dados = null, carregando = false, deNovo = false;
 async function atualizaInfo() {
   if (!document.body.classList.contains("info-aberta")) return;
+  atualizaMudancas();
   if (carregando) { deNovo = true; return; }
   carregando = true; info.classList.add("carregando");
   try { dados = await vivo.painel(); } catch { dados = null; }
@@ -36,6 +40,7 @@ function desenhaInfo() {
   const a = dados?.ambiente || {}, c = dados?.contexto, con = dados?.conectores || [];
   const nomePasta = (a.pasta || "").split(/[\\/]/).filter(Boolean).pop() || "";
   let h = `<div class="info-topo"><b>Details</b><button class="icone" data-a="atualiza" title="Refresh">${svg('<path d="M19.5 12a7.5 7.5 0 0 1-13.1 5"/><path d="M4.5 12a7.5 7.5 0 0 1 13.1-5"/><path d="M17.6 3.5v3.6H14M6.4 20.5v-3.6H10"/>')}</button><button class="icone" data-a="fecha" title="Close">${ICONE.erro}</button></div>`;
+  h += secaoMudancas() + secaoTarefas() + secaoPlano();
   h += secao("ambiente", "Environment", "", `
     <div class="info-linha">${svg('<rect x="3.5" y="5" width="17" height="11" rx="1.5"/><path d="M2.5 19h19"/>')}<span>This Mac</span><em>${esc(a.computador || "")}</em></div>
     <button class="info-linha clicavel" data-a="pasta" title="${esc(a.pasta || "")}">${ICONE.pasta}<span>${esc(nomePasta)}</span><em>${esc(a.pasta || "")}</em></button>
@@ -54,12 +59,14 @@ function desenhaInfo() {
   h += secao("conectores", "Connectors", con.length ? `${ok} of ${con.length}` : "", con.length
     ? con.map((x) => `<div class="con" title="${esc(x.erro)}"><i class="${x.estado}"></i><span>${esc(x.nome)}</span><em>${{ connected: "connected", failed: "failed", "needs-auth": "needs sign-in", pending: "connecting", disabled: "off" }[x.estado] || x.estado}</em></div>`).join("")
     : `<p class="info-vazio">No connectors set up.</p>`);
+  h += secaoMemoria();
   const arquivos = typeof alteracoes === "function" ? [...alteracoes().keys()] : [];
   h += secao("saidas", "Outputs", arquivos.length ? String(arquivos.length) : "", arquivos.length
     ? arquivos.map((f) => `<div class="saida"><button class="clicavel" data-abre="${esc(f)}" title="${esc(f)}">${svg('<path d="m9 8-4 4 4 4M15 8l4 4-4 4"/>')}<span>${esc(f.split(/[\\/]/).pop())}</span></button><button class="icone" data-mostra="${esc(f)}" title="Show in Finder">${ICONE.pasta}</button></div>`).join("")
     : `<p class="info-vazio">No files changed in this conversation.</p>`);
   info.innerHTML = h;
   info.querySelectorAll(".info-cab").forEach((b) => (b.onclick = () => { const s = b.parentElement, id = s.dataset.sec; s.classList.toggle("aberta"); s.classList.contains("aberta") ? abertas.add(id) : abertas.delete(id); guarda("infoAbertas", [...abertas]); }));
+  ligaSecoes();
   info.querySelector('[data-a="atualiza"]').onclick = atualizaInfo;
   info.querySelector('[data-a="fecha"]').onclick = () => alternaInfo(false);
   info.querySelector('[data-a="pasta"]')?.addEventListener("click", () => vivo.abrirArquivo(a.pasta));

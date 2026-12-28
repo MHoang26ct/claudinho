@@ -1106,3 +1106,32 @@ textarea, input:not([type=range], [type=color], [type=checkbox], [type=radio], [
 
 .btn:disabled { opacity: 0.55; cursor: var(--cur-seta, default); }
 
+/* Details panel: changes, background tasks, plan, memory */
+.mud-arq { display: flex; align-items: baseline; gap: 8px; width: 100%; border: 0; background: transparent; padding: 4px 0; font-size: 13px; text-align: left; min-width: 0; }
+.mud-arq span { flex: 0 1 auto; min-width: 40px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mud-arq small { flex: 1 1 0; min-width: 0; font-size: 11.5px; color: var(--ui-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mud-arq .contagem { flex: none; }
+.pr i, .tarefa i { width: 7px; height: 7px; border-radius: 50%; background: var(--ui-dim); flex: none; }
+.pr i.ok, .tarefa i.done { background: var(--ok); } .pr i.falhou, .tarefa i.failed { background: var(--err); } .pr i.espera, .tarefa i.running { background: #e7b549; }
+.pr span, [data-plano] span { flex: 1; max-width: none; }
+.pr-estado { margin: 0 0 8px 16px; font-size: 11.5px; color: var(--ui-dim); }
+.tarefa { display: flex; align-items: center; gap: 6px; }
+.tarefa .clicavel { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 5px 0; font-size: 13px; text-align: left; }
+.tarefa .clicavel span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tarefa em { font-style: normal; font-size: 11.5px; color: var(--ui-dim); white-space: nowrap; }
+.tarefa .btn { padding: 3px 9px; font-size: 11.5px; }
+.tarefa-det { margin: 8px 0; font-size: 12.5px; } .tarefa-det pre, .tarefa-saida { margin: 8px 0 0; padding: 10px 12px; border-radius: 9px; background: var(--code); font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.janelinha[data-id="tarefa"] .jl-resumo em { font-style: normal; font-size: 12px; color: var(--ui-dim); }
+.janelinha[data-id="dif"] .jl-corpo, .jl-corpo.mem { display: flex; flex-direction: column; overflow: hidden; }
+.janelinha[data-id="dif"] .jl-resumo b { flex: 1; min-width: 0; font: 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dif-rolo { flex: 1; min-height: 0; overflow: auto; }
+.dif-git { max-height: none; } .dif-git [data-l] { cursor: var(--cur-mao, pointer); } .dif-git [data-l]:hover { box-shadow: inset 2px 0 var(--accent); }
+.dif-git u { flex: none; width: 38px; padding-right: 8px; text-align: right; text-decoration: none; color: var(--ui-dim); opacity: 0.7; user-select: none; }
+.dif-escreve, .dif-nota { margin: 6px 10px 8px 46px; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--card); font: 13px var(--fonte); white-space: normal; }
+.dif-escreve textarea, .mem-texto { display: block; width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--campo); color: inherit; font: inherit; resize: vertical; }
+.dif-escreve textarea:focus, .mem-texto:focus { outline: none; border-color: var(--accent); }
+.dif-escreve div { display: flex; justify-content: flex-end; gap: 6px; margin-top: 7px; } .dif-escreve .btn, .dif-base .btn { padding: 5px 11px; font-size: 12px; }
+.dif-nota { display: flex; align-items: flex-start; gap: 8px; } .dif-nota span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; } .dif-nota .icone { width: 20px; height: 20px; }
+.dif-base { display: flex; align-items: center; gap: 8px; padding-top: 10px; font-size: 12px; color: var(--ui-dim); } .dif-base span { flex: 1; }
+.jl-corpo.mem small { margin-bottom: 8px; color: var(--ui-dim); font: 11.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jl-corpo.mem .mem-texto { flex: 1; min-height: 0; resize: none; font: 12.5px/1.6 var(--mono); }

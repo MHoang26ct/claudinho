@@ -1,6 +1,7 @@
 // Điều khiển app đang chạy qua cổng gỡ lỗi của Chromium: bấm chuột và gõ phím thật, rồi so với những gì Claude giả ghi lại.
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 const [work, command, argument] = process.argv.slice(2);
 const profile = path.join(work, "home/Library/Application Support/claudinho-verify");
 const port = fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
@@ -241,6 +242,45 @@ await step("Lệnh / của app không nuốt chữ, không giành tên lệnh c�
   await js("carregaSessoes()"); await js(`abreSessao(${S(id)}, "stopped")`); await until(async () => (await text("#col"))?.includes("stopped request"));
   await type("/branch whole"); await enter(); await until(() => js(`document.getElementById("titulo").textContent === "whole"`)); got.nhánh_đủ = (await text("#col")).includes("stopped request");
   await js(`(async () => { const ids = [sessaoAtual, ${S(id)}]; await novaConversa(); for (const i of ids) await vivo.apagar(i); await carregaSessoes(); })()`);
+  return [Object.values(got).every(Boolean), got];
+});
+await step("Bảng bên phải: thay đổi trong Git, xem diff, góp ý từng dòng rồi gửi cho Claude", async () => {
+  const dir = path.join(work, "project"), sec = '#info [data-sec="mudancas"]', win = '.janelinha[data-id="dif"]', got = {};
+  await idle(); await js("novaConversa()"); await js("alternaInfo(true)"); got.chưa_có_git = !!(await until(async () => (await text(sec))?.includes("Not a Git repository")));
+  const git = (...a) => execFileSync("git", ["-c", "user.name=v", "-c", "user.email=v@localhost", ...a], { cwd: dir, stdio: "pipe" });
+  fs.writeFileSync(path.join(dir, "a.txt"), "one\ntwo\nthree\n"); git("init", "-q", "-b", "work"); git("add", "a.txt"); git("commit", "-qm", "x"); git("remote", "add", "origin", "https://github.com/someone/thing.git");
+  git("config", "diff.external", `touch "${work}/ran-external"`); // cấu hình của repo không được chạy lệnh
+  fs.writeFileSync(path.join(dir, "a.txt"), "one\ntwo <img src=x onerror=window.HACKED=1>\nthree\n"); fs.writeFileSync(path.join(dir, "new ệ file.txt"), "n1\nn2\n");
+  // gh giả: một PR có một kiểm tra hỏng
+  fs.writeFileSync(path.join(work, "home/.local/bin/gh"), `#!/bin/sh\necho "$@" >> "${work}/gh.log"\necho '{"number":7,"title":"My <b>PR</b>","url":"https://github.com/someone/thing/pull/7","state":"OPEN","isDraft":false,"statusCheckRollup":[{"__typename":"CheckRun","name":"a","status":"COMPLETED","conclusion":"SUCCESS"},{"__typename":"CheckRun","name":"b","status":"COMPLETED","conclusion":"FAILURE"}]}'\n`, { mode: 0o755 });
+  await click('#info [data-a="atualiza"]'); const shown = await until(async () => { const t = await text(sec); return t?.includes("new ệ file.txt") && t.includes("My <b>PR</b>") && t; });
+  got.danh_sách = !!shown && /a\.txt/.test(shown) && /#7/.test(shown) && /1 failed/.test(shown); got.đúng_repo = fs.existsSync(work + "/gh.log") && /--repo someone\/thing/.test(fs.readFileSync(work + "/gh.log", "utf8"));
+  await js(`[...document.querySelectorAll(${S(sec + " [data-dif]")})].find((b) => b.textContent.includes("a.txt")).click()`);
+  got.diff = !!(await until(async () => { const t = await text(win); return t?.includes("two <img") && t.includes("three"); }));
+  await js(`entrada.value = "my draft"`); await js(`[...document.querySelectorAll(${S(win + " .l.mais")})][0].click()`);
+  await until(() => count(win + " textarea")); await js(`document.querySelector(${S(win + " textarea")}).focus()`); await cdp("Input.insertText", { text: "say it better" }); await click(win + ' [data-a="junta"]');
+  const from = log().length; await click(win + ' [data-a="envia"]'); const msg = await until(() => messages(from)[0]);
+  got.góp_ý = !!msg && /a\.txt/.test(msg.text) && /line 2/.test(msg.text) && /say it better/.test(msg.text); got.giữ_nháp = await js(`entrada.value === "my draft"`); await js(`entrada.value = ""`); await idle();
+  await js(`[...document.querySelectorAll(${S(sec + " [data-dif]")})].find((b) => b.textContent.includes("new")).click()`); got.file_mới = !!(await until(async () => (await text(win))?.includes("n2")));
+  got.không_chạy_lệnh_repo = !fs.existsSync(path.join(work, "ran-external")) && (await js("window.HACKED ?? null")) === null;
+  await click(win + " header .fechar"); await sleep(300);
+  for (const f of [".git", "a.txt", "new ệ file.txt"]) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
+  return [Object.values(got).every(Boolean), got];
+});
+await step("Bảng bên phải: tác vụ nền dừng được, kế hoạch đọc được, sửa được file hướng dẫn", async () => {
+  const sec = (id) => `#info [data-sec="${id}"]`, got = {}, file = path.join(fs.realpathSync(path.join(work, "project")), "CLAUDE.md");
+  await idle(); await js("alternaInfo(true)"); const from = await send("verify:task");
+  got.đang_chạy = !!(await until(async () => { const t = await text(sec("tarefas")); return t?.includes("Watch <b>tests</b>") && /running/i.test(t); })); got.bỏ_việc_ngầm = !(await text(sec("tarefas")))?.includes("ambient thing");
+  await click(sec("tarefas") + " [data-para]"); got.dừng = !!(await until(() => log().slice(from).find((l) => l.subtype === "stop_task"))) && !!(await until(async () => /stopped/i.test(await text(sec("tarefas"))))); await idle();
+  await click(sec("tarefas") + " [data-tarefa]"); got.kết_quả = !!(await until(async () => (await text('.janelinha[data-id="tarefa"]'))?.includes("line of output <b>x</b>"))); await click('.janelinha[data-id="tarefa"] header .fechar'); await sleep(300);
+  await send("verify:plan"); await click(sec("plano") + " [data-plano]"); got.kế_hoạch = !!(await until(async () => { const t = await text('.janelinha[data-id="planoTexto"]'); return t?.includes("Ship it") && t.includes("first"); })) && (await js("window.HACKED ?? null")) === null;
+  await click('.janelinha[data-id="planoTexto"] header .fechar'); await sleep(300); await idle();
+  fs.writeFileSync(file, "old rule\n"); await type("/memory"); await enter(); await until(() => count(sec("memoria") + " [data-memoria]"), 1500) || await click('#info [data-a="atualiza"]');
+  await click(sec("memoria") + " [data-memoria]"); const area = '.janelinha.on textarea.mem-texto'; await until(() => js(`document.querySelector(${S(area)})?.value === "old rule\\n"`));
+  const save = async (t) => { await js(`document.querySelector(${S(area)}).value = ${S(t)}`); await click('.janelinha.on [data-a="salva"]'); await sleep(400); return fs.readFileSync(file, "utf8"); };
+  got.lưu = (await save("new rule\n")) === "new rule\n"; fs.writeFileSync(file, "changed elsewhere\n"); fs.utimesSync(file, new Date(), new Date(Date.now() + 5000)); got.không_đè = (await save("mine\n")) === "changed elsewhere\n";
+  got.chỉ_file_hướng_dẫn = !!(await js(`vivo.memoriaLer("/etc/hosts").then((r) => r.erro)`)) && !!(await js(`vivo.memoriaSalvar(${S(path.join(work, "claude.log"))}, "x", 0).then((r) => r.erro)`));
+  await click('.janelinha.on header .fechar'); await sleep(300); fs.rmSync(file); await js("alternaInfo(false)"); await js("novaConversa()"); got.cuộc_mới_thì_trống = await js("tarefas.size === 0");
   return [Object.values(got).every(Boolean), got];
 });
 await step("Open in Claude chuyển đúng cuộc trò chuyện sang app Claude, lỗi thì báo", async () => {
