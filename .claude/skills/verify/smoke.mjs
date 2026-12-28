@@ -11,6 +11,8 @@ const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((r, x) => { ws.onopen = r; ws.onerror = () => x(new Error("không nối được vào app")); });
 let n = 0; const calls = new Map(), exceptions = [];
+// App đóng giữa chừng thì báo lỗi ngay, không chờ mãi câu trả lời
+ws.onclose = () => { console.log("✗ Cửa sổ app đã đóng khi đang thử"); process.exit(1); };
 ws.onmessage = ({ data }) => {
   const m = JSON.parse(data);
   if (m.id) { const c = calls.get(m.id); calls.delete(m.id); m.error ? c[1](new Error(m.error.message)) : c[0](m.result); }
@@ -373,6 +375,36 @@ await step("Browser: mở trang trên máy, trang bị cô lập, ảnh và lỗ
     server.closeAllConnections(); await new Promise((r) => server.close(r)); await click(W + ' [data-a="recarrega"]'); got.báo_server_tắt = !!(await until(async () => /Nothing answers there/.test(await text(W + " .web-falha")), 3000)); await listen(port); await click(W + " .web-falha .btn"); got.thử_lại = !!(await until(async () => (await count(W + " .web-falha:not([hidden])")) === 0 && (await shows("page a")), 4000));
     got.địa_chỉ = await js(`JSON.stringify(["3000", "localhost:3000/x", "192.168.1.5:80", "example.com/a", "javascript:alert(1)", "file:///etc/hosts", "two words", "data:text/html,x"].map(enderecoWeb))`) === JSON.stringify(["http://localhost:3000/", "http://localhost:3000/x", "http://192.168.1.5/", "https://example.com/a", null, null, null, null]);
   } finally { await js("(janelinhas.get('web')?.fecha(), localStorage.removeItem('webUrl'), 1)"); server.closeAllConnections(); server.close(); await sleep(300); }
+  return [Object.values(got).every(Boolean), got];
+});
+await step("Files: giữ kiểu xuống dòng của dòng không sửa, ⌥↑ thuộc về khung soạn", async () => {
+  const file = path.join(fs.realpathSync(path.join(work, "project")), "mixed.txt"), area = '.janelinha.on[data-id="arquivos"] textarea.mem-texto', got = {};
+  const save = async (from, to) => { await js(`(() => { const a = document.querySelector(${S(area)}); a.value = a.value.replace(${S(from)}, ${S(to)}); a.oninput(); document.querySelector('.janelinha[data-id="arquivos"] [data-a="salva"]').click(); })()`); await until(() => js("rascunhos.size === 0"), 1500); return fs.readFileSync(file, "utf8"); };
+  fs.writeFileSync(file, "a\r\nb\nc\r\nd\re\r\n");
+  try {
+    await js(`(abreArquivos(), abreArq("mixed.txt"))`); await until(() => count(area));
+    const one = await save("b", "B"); got.sửa_một_dòng = one === "a\r\nB\nc\r\nd\re\r\n" || S(one); const two = await save("c", "c\nnew"); got.thêm_một_dòng = two === "a\r\nB\nc\r\nnew\r\nd\re\r\n" || S(two); const three = await save("a\n", ""); got.xóa_dòng_đầu = three === "B\nc\r\nnew\r\nd\re\r\n" || S(three);
+    got.vừa_xóa_vừa_thêm = await js(`JSON.stringify([comQuebras("a\\r\\nB\\nc\\r\\nd", "B\\nc\\nnew\\nd"), comQuebras("a\\r\\nb\\r\\n", "a\\nx\\ny\\n"), comQuebras("", "a\\nb"), comQuebras("a\\r\\nb\\n", "")])`) === S(["B\nc\r\nnew\r\nd", "a\r\nx\r\ny\r\n", "a\nb", ""]);
+    const up = (sel) => js(`(() => { const c = document.querySelector(${S(sel)}); c.focus(); const e = new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true, cancelable: true }); c.dispatchEvent(e); return e.defaultPrevented; })()`);
+    got.phím_của_khung_soạn = !(await up(area)); got.ô_tin_vẫn_nhảy = await up("#entrada");
+  } finally { await js("(rascunhos.clear(), janelinhas.get('arquivos')?.fecha(), 1)"); fs.rmSync(file, { force: true }); await sleep(300); }
+  return [Object.values(got).every((v) => v === true), got];
+});
+await step("Cửa sổ nổi: kéo ngang trang web không kẹt, ⌘W đóng cái đang dùng, địa chỉ gõ sớm vẫn mở", async () => {
+  const got = {}, server = http.createServer((q, r) => { r.setHeader("content-type", "text/html"); r.end(`<body style="height:2000px">page ${q.url}`); }); await new Promise((r) => server.listen(0, "127.0.0.1", r)); const base = `http://localhost:${server.address().port}`;
+  const mouse = (type, x, y, buttons = 1) => cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 }), on = (id) => count(`.janelinha.on[data-id="${id}"]`);
+  try {
+    await js(`(abreWeb("${base}/a"), vaiWeb("${base}/b"), 1)`).catch(() => {}); got.địa_chỉ_gõ_sớm = !!(await until(() => js(`document.querySelector("webview")?.getURL() === "${base}/b"`).catch(() => false), 3000));
+    await js(`(abreTerminal(), 1)`); await until(() => js("terms.size === 1 && !!termAtual")); await sleep(500);
+    await js(`(() => { Object.assign(janelinhas.get("web").el.style, { left: "10px", top: "10px", width: "640px", height: "480px" }); Object.assign(janelinhas.get("terminal").el.style, { left: "200px", top: "330px", width: "400px", height: "250px" }); })()`); await sleep(300);
+    const at = await js(`(() => { const r = document.querySelector('.janelinha[data-id="terminal"] header').getBoundingClientRect(); return { x: r.x + 90, y: r.y + 15 }; })()`), top = () => js(`janelinhas.get("terminal").el.offsetTop`), old = await top();
+    await mouse("mousePressed", at.x, at.y); for (let i = 1; i <= 10; i++) { await mouse("mouseMoved", at.x, at.y - 20 * i); await sleep(16); } await mouse("mouseReleased", at.x, at.y - 200, 0); await sleep(150);
+    got.kéo_được = Math.abs(old - (await top()) - 200) < 5; got.thả_là_thôi = (await count(".movendo")) === 0 && (await js(`getComputedStyle(document.querySelector("webview")).pointerEvents`)) !== "none";
+    await js(`(novoTerm(), 1)`); await until(() => js("terms.size === 2")); await sleep(500); const w = () => js("(terms.get(termAtual) && (terms.get(termAtual).avisado = true), fechaDaFrente(), 1)");
+    await w(); got.đóng_một_tab = !!(await until(() => js("terms.size === 1"), 1500)) && (await on("terminal")) === 1; got.con_trỏ_ở_lại = await js(`!!document.activeElement.closest('[data-id="terminal"]')`); if (!got.con_trỏ_ở_lại) return [false, got]; await w(); got.tab_cuối_đóng_cửa_sổ = !!(await until(async () => !(await on("terminal")), 1500));
+    await js(`(document.querySelector("webview").focus(), 1)`); await w(); got.đóng_trình_duyệt = !!(await until(async () => !(await on("web")), 1500));
+    const menu = fs.readFileSync(path.join(process.cwd(), "src/menu.js"), "utf8"); got.menu = !/viewMenu|reload/i.test(menu.replace(/\/\/.*/g, "")) && /Command\+W"/.test(menu);
+  } finally { await js("([...terms.keys()].forEach((i) => { vivo.termFecha(i); tiraTerm(i); }), janelinhas.get('web')?.fecha(), localStorage.removeItem('webUrl'), 1)"); server.closeAllConnections(); server.close(); await sleep(300); }
   return [Object.values(got).every(Boolean), got];
 });
 await step("Cửa sổ nổi luôn nằm trọn trong vùng chat, cả khi mở bảng bên phải, và vẫn nhớ cỡ cũ", async () => {

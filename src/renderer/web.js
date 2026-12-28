@@ -31,12 +31,12 @@ function abreWeb(url = "", foca = true) {
   if (foca && !alvo) j.corpo.querySelector("input").focus();
 }
 const ACOES_WEB = {
-  volta: (w) => w?.canGoBack() && w.goBack(),
-  vai: (w) => w?.canGoForward() && w.goForward(),
-  recarrega: (w) => { if (!w) return; if (webFalha) vaiWeb(webFalha.url); else if (w.isLoading()) w.stop(); else w.reload(); },
-  fora: (w) => { const u = webFalha?.url || w?.getURL(); if (u) vivo.link(u); },
+  volta: (w) => w?._pronta && w.canGoBack() && w.goBack(),
+  vai: (w) => w?._pronta && w.canGoForward() && w.goForward(),
+  recarrega: (w) => { if (!w?._pronta) return; if (webFalha) vaiWeb(webFalha.url); else if (w.isLoading()) w.stop(); else w.reload(); },
+  fora: (w) => { const u = webFalha?.url || (w?._pronta && w.getURL()); if (u) vivo.link(u); },
   foto: async (w) => {
-    const f = w && !webFalha && (await vivo.webFoto(w.getWebContentsId()).catch(() => null));
+    const f = w?._pronta && !webFalha && (await vivo.webFoto(w.getWebContentsId()).catch(() => null));
     if (!f) { nota("There is no page to take a picture of."); return; }
     let nome = "page"; try { nome = new URL(w.getURL()).host.replace(/[^\w.-]/g, "-"); } catch {}
     anexos.push({ nome: `${nome}.${f.mime === "image/png" ? "png" : "jpg"}`, dados: f.dados, mime: f.mime, url: `data:${f.mime};base64,${f.dados}` });
@@ -51,7 +51,11 @@ function vaiWeb(url) {
   const j = janelinhas.get("web"), pagina = j.corpo.querySelector(".web-pagina");
   let w = webAtual();
   webFalha = null; j.corpo.querySelector("input").value = url; guarda("webUrl", url);
-  if (w) { mostraFalhaWeb(); w.loadURL(url).catch(() => {}); return; }   // a failure comes as did-fail-load
+  if (w) {
+    mostraFalhaWeb();
+    if (w._pronta) w.loadURL(url).catch(() => {}); else w._depois = url;   // a failure comes as did-fail-load
+    return;
+  }
   w = document.createElement("webview");
   w.setAttribute("partition", "persist:web"); w.setAttribute("allowpopups", "");   // popups open in this same page
   const campo = j.corpo.querySelector("input");
@@ -62,6 +66,8 @@ function vaiWeb(url) {
   w.addEventListener("render-process-gone", () => { webFalha = { url: campo.value, motivo: "the page stopped working" }; mostraFalhaWeb(); });
   w.addEventListener("console-message", (e) => { if (e.level !== 3 && e.level !== "error") return; if (webErros.length < 50) webErros.push(`${e.message.slice(0, 1500)}${e.sourceId ? ` (${e.sourceId}:${e.line})` : ""}`); desenhaWeb(); });
   w.addEventListener("focus", () => traz(j.el));
+  // until this event a webview throws whatever it is asked: an address given before it waits here
+  w.addEventListener("dom-ready", () => { w._pronta = true; const u = w._depois; w._depois = null; if (u) w.loadURL(u).catch(() => {}); });
   w.src = url;
   pagina.innerHTML = '<div class="web-falha" hidden></div>'; pagina.prepend(w);
 }
@@ -79,6 +85,12 @@ function desenhaWeb() {
   b("volta").disabled = !voltar; b("vai").disabled = !ir; j.corpo.querySelector(".web-barra").classList.toggle("lendo", lendo);
   b("erros").hidden = !webErros.length; b("erros").textContent = `${webErros.length} error${webErros.length > 1 ? "s" : ""}`; b("erros").title = "Adds the errors in the page's console to your message";
 }
+// A button held down in the app's page belongs to it: the web page would take the
+// mouse as it passes over and leave a window being dragged or resized stuck.
+const soltaWeb = () => { const w = webAtual(); if (w) w.style.pointerEvents = ""; };
+addEventListener("pointerdown", () => { const w = webAtual(); if (w) w.style.pointerEvents = "none"; }, true);
+for (const quando of ["pointerup", "pointercancel"]) addEventListener(quando, soltaWeb, true);
+addEventListener("pointermove", (e) => { if (!e.buttons) soltaWeb(); }, true);
 const focaEndereco = () => janelinhas.get("web")?.corpo.querySelector("input")?.focus();
 vivo.aoWeb((o) => { if (o === "endereco") focaEndereco(); });
 addEventListener("keydown", (e) => {

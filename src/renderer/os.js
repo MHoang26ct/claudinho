@@ -63,6 +63,12 @@ function cabeNaTela(el) {
 new ResizeObserver(() => janelinhas.forEach((j) => cabeNaTela(j.el))).observe(document.querySelector("main"));
 // after every window type has registered how to open itself, the pinned ones come back
 setTimeout(() => fixasJ.forEach((id) => ABRE_JANELINHA[id]?.()), 1500);
+// ⌘W: the terminal tab or floating window being used, otherwise the app's window
+function fechaDaFrente() {
+  const j = [...janelinhas.values()].find((x) => x.el.classList.contains("on") && x.el.contains(document.activeElement));   // (:focus-within misses a web page that has the focus)
+  if (!j) window.close(); else if (j.el.dataset.id === "terminal" && termAtual) fechaTerm(termAtual); else j.fecha();
+}
+vivo.aoFecharFrente(fechaDaFrente);
 let zTopo = 20;
 const traz = (el) => (el.style.zIndex = ++zTopo);
 

@@ -26,7 +26,7 @@ export function protegeWeb(win) {
     // a link to a new window opens in this one
     wc.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) wc.loadURL(url).catch(() => {}); return { action: "deny" }; });
     wc.on("will-prevent-unload", (e) => e.preventDefault());
-    // the keys of a browser, which would otherwise reload the whole app
+    // the keys of a browser, which the app's page doesn't get while this one has the focus
     wc.on("before-input-event", (e, t) => {
       if (t.type !== "keyDown" || !t.meta || t.shift || t.alt || t.control) return;
       const h = wc.navigationHistory, faz = { r: () => wc.reload(), l: () => { win.webContents.focus(); win.webContents.send("web", "endereco"); }, "[": () => h.canGoBack() && h.goBack(), "]": () => h.canGoForward() && h.goForward() }[t.key.toLowerCase()];

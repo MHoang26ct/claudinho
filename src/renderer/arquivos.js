@@ -5,10 +5,29 @@
 // They last until the app quits, also with the window closed.
 const rascunhos = new Map();
 const erroDe = (e) => ({ erro: String(e?.message || e) });
+// A text field only holds LF. Back in the file each line keeps the ending it had, and
+// new ones get the most common: a file that mixes them changes only where it was edited.
+function comQuebras(cru, texto) {
+  const partes = cru.split(/(\r\n?|\n)/), velhas = partes.filter((_, i) => i % 2 === 0), fins = partes.filter((_, i) => i % 2), novas = texto.split("\n");
+  const conta = (f) => fins.filter((x) => x === f).length, padrao = ["\n", "\r\n", "\r"].reduce((a, b) => (conta(b) > conta(a) ? b : a));
+  if (conta(padrao) === fins.length) return novas.join(padrao);
+  const max = Math.min(velhas.length, novas.length); let ini = 0, fim = 0;
+  while (ini < max && velhas[ini] === novas[ini]) ini++;
+  while (fim < max - ini && velhas.at(-1 - fim) === novas.at(-1 - fim)) fim++;
+  // between the two equal ends: a line still there keeps its ending, an edited one takes that of the line it replaces
+  const ateV = velhas.length - fim, ateN = novas.length - fim, resta = new Map();
+  for (const l of novas.slice(ini, ateN)) resta.set(l, (resta.get(l) || 0) + 1);
+  let v = ini;
+  const meio = (l) => {
+    resta.set(l, resta.get(l) - 1);
+    let k = v; while (k < ateV && velhas[k] !== l && k < v + 500) k++;
+    if (k < ateV && velhas[k] === l) { v = k + 1; return fins[k]; }
+    return v < ateV && !resta.get(velhas[v]) ? fins[v++] : null;
+  };
+  return novas.map((l, i) => { const f = i < ini ? fins[i] : i < ateN ? meio(l) : fins[i - ateN + ateV]; return i === novas.length - 1 ? l : l + (f ?? padrao); }).join("");
+}
 function montaEditor(el, { caminho, r, rodape = "", ler, salvar, aoMudar }) {
   const nome = caminho.split("/").pop(), soLF = (t) => t.replace(/\r\n?/g, "\n");
-  // a text field only holds LF: the file gets its own line endings back when saved
-  const usaCRLF = (t) => (t.match(/\r\n/g) || []).length * 2 > (t.match(/\n/g) || []).length;
   let cru = r.texto, quando = r.quando, noDisco = soLF(cru);
   const rasc = rascunhos.get(caminho);
   let base = rasc?.base ?? noDisco;
@@ -31,7 +50,7 @@ function montaEditor(el, { caminho, r, rodape = "", ler, salvar, aoMudar }) {
     atualiza();
   };
   const salva = async () => {
-    const texto = campo.value, novo = texto === noDisco ? cru : usaCRLF(cru) ? texto.replace(/\n/g, "\r\n") : texto, s = await salvar(novo, quando).catch(erroDe);
+    const texto = campo.value, novo = texto === noDisco ? cru : comQuebras(cru, texto), s = await salvar(novo, quando).catch(erroDe);
     if (s.erro) { nota(`Not saved: ${s.erro}`, true); if (s.mudou) confere(); return; }
     cru = novo; quando = s.quando; base = noDisco = texto; atualiza();
     nota(`Saved ${nome}.`); atualizaInfo();

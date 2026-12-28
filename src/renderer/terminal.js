@@ -36,8 +36,6 @@ async function novoTerm(foca = true) {
   x.attachCustomKeyEventHandler((e) => {
     // ⌘K clears, as in every Mac terminal, instead of searching the conversations
     if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); e.stopPropagation(); if (e.type === "keydown") x.clear(); return false; }
-    // ⌘R would load the whole app again and end every shell
-    if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "r") { e.preventDefault(); return false; }
     return true;
   });
   x.onData((d) => vivo.termEscreve(id, d));
@@ -69,10 +67,10 @@ async function fechaTerm(id) {
 }
 function tiraTerm(id) {
   const t = terms.get(id); if (!t) return;
-  const ids = [...terms.keys()], i = ids.indexOf(id);
+  const ids = [...terms.keys()], i = ids.indexOf(id), foca = !!document.activeElement?.closest('[data-id="terminal"]');   // asked before its element goes away
   terms.delete(id); t.x.dispose(); t.el.remove();
   if (!terms.size) { termAtual = null; termN = 0; janelinhas.get("terminal")?.fecha(); return; }
-  if (termAtual === id) mostraTerm(ids[i + 1] || ids[i - 1], t.el.contains(document.activeElement)); else desenhaTerms();
+  if (termAtual === id) mostraTerm(ids[i + 1] || ids[i - 1], foca); else desenhaTerms();
 }
 function mandaTerm() {
   const t = terms.get(termAtual); if (!t) return;
