@@ -9,7 +9,7 @@ const CORES_TERM = {
 };
 const coresTerm = () => CORES_TERM[document.body.classList.contains("light") ? "claro" : "escuro"];
 new MutationObserver(() => { const c = coresTerm(); for (const t of terms.values()) if (t.x.options.theme !== c) t.x.options.theme = c; }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-const abreLinkTerm = (_e, uri) => { if (/^https?:/i.test(uri)) vivo.link(uri); };
+const abreLinkTerm = (_e, uri) => { if (/^https?:/i.test(uri)) ehLocal(uri) ? abreWeb(uri) : vivo.link(uri); };
 
 ABRE_JANELINHA.terminal = () => abreTerminal(false);   // pinned, it comes back without taking the cursor
 function abreTerminal(foca = true) {
@@ -36,6 +36,8 @@ async function novoTerm(foca = true) {
   x.attachCustomKeyEventHandler((e) => {
     // ⌘K clears, as in every Mac terminal, instead of searching the conversations
     if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); e.stopPropagation(); if (e.type === "keydown") x.clear(); return false; }
+    // ⌘R would load the whole app again and end every shell
+    if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "r") { e.preventDefault(); return false; }
     return true;
   });
   x.onData((d) => vivo.termEscreve(id, d));

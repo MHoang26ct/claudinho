@@ -1167,3 +1167,17 @@ textarea, input:not([type=range], [type=color], [type=checkbox], [type=radio], [
 .term-caixa { flex: 1; min-height: 0; position: relative; background: #1a1918; } body.light .term-caixa { background: #fbfaf8; }
 .term-um { position: absolute; inset: 8px 4px 8px 10px; }
 .term-um[hidden] { display: none; }
+
+/* ---- browser ---- */
+.janelinha[data-id="web"] .jl-corpo { display: flex; flex-direction: column; overflow: hidden; padding: 0 0 12px; }
+.web-barra { position: relative; display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.web-barra .icone { flex: none; width: 26px; height: 26px; } .web-barra .icone svg { width: 15px; height: 15px; } .web-barra .icone:disabled { opacity: 0.35; }
+.web-barra input { flex: 1; min-width: 60px; margin: 0 4px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--campo); color: inherit; font: 12.5px var(--mono); }
+.web-barra input:focus { outline: none; border-color: var(--accent); }
+.web-barra .btn { flex: none; padding: 4px 10px; font-size: 12px; } .web-barra [data-a="erros"] { color: #f0877b; } body.light .web-barra [data-a="erros"] { color: #b3372b; }
+.web-barra.lendo::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 30%; height: 2px; background: var(--accent); animation: web-le 1.1s linear infinite; }
+@keyframes web-le { from { left: -30%; } to { left: 100%; } }
+.web-pagina { position: relative; flex: 1; min-height: 0; overflow: hidden; } .web-pagina .jl-vazio { padding: 10px 14px; }
+.web-pagina webview { position: absolute; inset: 0; background: #fff; } .movendo webview { pointer-events: none; }
+.web-falha { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; padding: 20px; background: var(--menu); } .web-falha[hidden] { display: none; }
+.web-falha p { margin: 0 0 6px; color: var(--ui-dim); font-size: 13px; }

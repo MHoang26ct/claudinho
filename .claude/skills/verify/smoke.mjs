@@ -1,6 +1,7 @@
 // Điều khiển app đang chạy qua cổng gỡ lỗi của Chromium: bấm chuột và gõ phím thật, rồi so với những gì Claude giả ghi lại.
 import fs from "node:fs";
 import path from "node:path";
+import http from "node:http";
 import { execFileSync } from "node:child_process";
 const [work, command, argument] = process.argv.slice(2);
 const profile = path.join(work, "home/Library/Application Support/claudinho-verify");
@@ -351,6 +352,27 @@ await step("Terminal: shell thật đúng thư mục, đúng cỡ, Esc không đ
   await js("terms.get(termAtual).x.focus()"); await run("sleep 98765", /sleep 98765/); const alive = () => { try { return !!execFileSync("pgrep", ["-f", "sleep 98765"], { encoding: "utf8" }).trim(); } catch { return false; } };
   await until(alive, 2000); await js("(janelinhas.get('terminal').fecha(), 1)"); await sleep(350); got.đóng_cửa_sổ_vẫn_chạy = alive() && (await js("terms.size")) === 1; await js("abreTerminal()"); await until(() => count(W + " .xterm"));
   got.mở_lại_còn_chữ = /sleep 98765/.test(await screen()); await click(W + " [data-fecha]"); await sleep(300); got.hỏi_trước = alive() && /sleep is running/.test(await text("#banner")); await click(W + " [data-fecha]"); got.hết_tiến_trình = !!(await until(() => !alive(), 3000)) && (await js("terms.size")) === 0;
+  return [Object.values(got).every(Boolean), got];
+});
+await step("Browser: mở trang trên máy, trang bị cô lập, ảnh và lỗi console đưa được vào tin", async () => {
+  const W = '.janelinha.on[data-id="web"]', got = {}, hits = [], server = http.createServer((q, r) => { hits.push(q.url); r.setHeader("content-type", "text/html"); r.end(q.url === "/b" ? "<title>B</title>page b" : `<title>A</title><h1>page a</h1><a href="/b" target="_blank">b</a><script>console.error("boom <b>x</b>")</script>`); });
+  const listen = (p) => new Promise((r) => server.listen(p, "127.0.0.1", r)); await listen(0); const port = server.address().port, base = `http://localhost:${port}`;
+  const guest = (code) => js(`document.querySelector('${W} webview').executeJavaScript(${S(code)}, true).catch((e) => "ERR " + e.message)`), shows = (t) => until(async () => (await guest("document.body?.innerText ?? ''").catch(() => "")).includes(t), 5000);
+  try {
+    await idle(); await type(`/browser localhost:${port}`); await enter(); await until(() => count(W + " webview"), 3000); got.mở_trang = !!(await shows("page a"));
+    got.cô_lập = (await guest("[typeof window.vivo, typeof require, typeof process, typeof module].join()")) === "undefined,undefined,undefined,undefined";
+    got.không_quyền = (await guest("Notification.requestPermission()")) === "denied" && /NotAllowed|denied|NotFound/i.test(await guest("navigator.mediaDevices.getUserMedia({ video: true }).then(() => 'camera on', (e) => e.name)"));
+    got.đếm_lỗi = !!(await until(async () => /^1 error$/.test(await text(W + ' [data-a="erros"]')), 2000)); await click(W + ' [data-a="erros"]'); got.lỗi_vào_tin = await js(`entrada.value.includes("boom <b>x</b>") && entrada.value.includes(${S(base)})`); await js(`(entrada.value = "", ajustaAltura(), atualizaEnviar())`);
+    await click(W + ' [data-a="foto"]'); got.ảnh = !!(await until(() => js(`anexos.length === 1 && anexos[0].mime === "image/png" && anexos[0].dados.length > 2000`), 3000)); await js("(anexos = [], desenhaAnexos())");
+    await guest(`location.href = "file:///etc/hosts"`); await sleep(400); got.chặn_file = (await js(`document.querySelector('${W} webview').getURL()`)) === base + "/";
+    await guest("document.querySelector('a').click()"); got.cửa_sổ_mới_mở_tại_chỗ = !!(await shows("page b")) && !(await js("document.querySelector('.janelinha[data-id=web] [data-a=volta]').disabled")); await click(W + ' [data-a="volta"]'); got.quay_lại = !!(await shows("page a"));
+    // ⌘R trong trang chỉ tải lại trang đó, không tải lại cả app
+    await js("(window.MARK = 1, document.querySelector('.janelinha[data-id=web] webview').focus(), 1)"); const before = hits.length; await js(`document.querySelector('${W} webview').sendInputEvent({ type: "keyDown", keyCode: "R", modifiers: ["meta"] })`); got.tải_lại_trang = !!(await until(() => hits.length > before, 3000)) && (await js("window.MARK")) === 1;
+    // webview tự chế: hồ sơ khác hay file trên máy thì không gắn được
+    got.chỉ_đúng_hồ_sơ = await js(`Promise.all([["persist:web", "file:///etc/hosts"], ["persist:other", ${S(base)}], ["", ${S(base)}]].map(([p, u]) => new Promise((ok) => { const w = document.createElement("webview"); if (p) w.setAttribute("partition", p); w.src = u; w.addEventListener("dom-ready", () => { w.remove(); ok(false); }); document.body.append(w); setTimeout(() => { w.remove(); ok(true); }, 900); }))).then((l) => l.every(Boolean))`);
+    server.closeAllConnections(); await new Promise((r) => server.close(r)); await click(W + ' [data-a="recarrega"]'); got.báo_server_tắt = !!(await until(async () => /Nothing answers there/.test(await text(W + " .web-falha")), 3000)); await listen(port); await click(W + " .web-falha .btn"); got.thử_lại = !!(await until(async () => (await count(W + " .web-falha:not([hidden])")) === 0 && (await shows("page a")), 4000));
+    got.địa_chỉ = await js(`JSON.stringify(["3000", "localhost:3000/x", "192.168.1.5:80", "example.com/a", "javascript:alert(1)", "file:///etc/hosts", "two words", "data:text/html,x"].map(enderecoWeb))`) === JSON.stringify(["http://localhost:3000/", "http://localhost:3000/x", "http://192.168.1.5/", "https://example.com/a", null, null, null, null]);
+  } finally { await js("(janelinhas.get('web')?.fecha(), localStorage.removeItem('webUrl'), 1)"); server.closeAllConnections(); server.close(); await sleep(300); }
   return [Object.values(got).every(Boolean), got];
 });
 await step("Cửa sổ nổi luôn nằm trọn trong vùng chat, cả khi mở bảng bên phải, và vẫn nhớ cỡ cũ", async () => {

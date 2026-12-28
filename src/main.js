@@ -16,6 +16,7 @@ import { montaMenu } from "./menu.js";
 import { mudancas, diffDoArquivo, prDoRamo } from "./git.js";
 import { listaPasta, buscaArquivos, leArquivo, salvaArquivo, leTexto, salvaTexto } from "./arquivos.js";
 import { abreTerminal, escreveTerminal, medeTerminal, leuTerminal, fechaTerminal, ocupadoTerminal, fechaTerminais } from "./terminal.js";
+import { protegeWeb, fotoWeb } from "./web.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -527,7 +528,7 @@ function criarJanela(sessao) {
     title: config.visual?.nome || "Claudinho",
     // the traffic lights, 14 px high, centred in the 46 px top bar
     titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 },
-    webPreferences: { preload: path.join(here, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: !!process.env.VIVO_GRAVAR },
+    webPreferences: { preload: path.join(here, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true, offscreen: !!process.env.VIVO_GRAVAR },
   });
   // VIVO_GRAVAR="pasta" (tests and demo videos): the window renders offscreen
   // at 30 fps and, between "@@gravar:on" and "@@gravar:off" logged by the page,
@@ -562,6 +563,7 @@ function criarJanela(sessao) {
   const telaCheia = () => win.webContents.send("tela_cheia", win.isFullScreen());
   win.on("enter-full-screen", telaCheia); win.on("leave-full-screen", telaCheia);
   win.webContents.on("did-finish-load", telaCheia);
+  protegeWeb(win);
   win.loadFile(path.join(here, "renderer", "index.html"), sessao ? { query: { sessao } } : undefined);
   aplicaIcone();
   win.on("page-title-updated", (e) => { if (config.visual?.nome) { e.preventDefault(); win.setTitle(config.visual.nome); } });
@@ -716,6 +718,7 @@ ipcMain.handle("term_mede", (e, id, colunas, linhas) => medeTerminal(e.sender, i
 ipcMain.handle("term_lido", (e, id, n) => leuTerminal(e.sender, id, n));
 ipcMain.handle("term_fecha", (e, id) => fechaTerminal(e.sender, id));
 ipcMain.handle("term_ocupado", (e, id) => ocupadoTerminal(e.sender, id));
+ipcMain.handle("web_foto", (e, id) => fotoWeb(e.sender, id));
 ipcMain.handle("arquivo_salvar", (e, rel, texto, quando) => salvaArquivo(J(e).cwd, rel, texto, quando));
 // A side question (/btw): Claude Code answers from what the conversation holds,
 // without tools and without writing it down. The running turn can answer while

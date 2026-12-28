@@ -60,6 +60,8 @@ contextBridge.exposeInMainWorld("vivo", {
   termFecha: (id) => ipcRenderer.invoke("term_fecha", id),
   termOcupado: (id) => ipcRenderer.invoke("term_ocupado", id),
   aoTerminal: (fn) => ipcRenderer.on("terminal", (_e, ev) => fn(ev)),
+  webFoto: (id) => ipcRenderer.invoke("web_foto", id),
+  aoWeb: (fn) => ipcRenderer.on("web", (_e, o) => fn(o)),
   uso: () => ipcRenderer.invoke("uso"),
   novidades: () => ipcRenderer.invoke("novidades"),
   abrirArquivo: (caminho, naPasta) => ipcRenderer.invoke("abrir_arquivo", caminho, naPasta),
