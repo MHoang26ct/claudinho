@@ -1,0 +1,159 @@
+// Điều khiển app đang chạy qua cổng gỡ lỗi của Chromium: bấm chuột và gõ phím thật, rồi so với những gì Claude giả ghi lại.
+import fs from "node:fs";
+import path from "node:path";
+const [work, command, argument] = process.argv.slice(2);
+const profile = path.join(work, "home/Library/Application Support/claudinho-verify");
+const port = fs.readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page" && t.url.includes("index.html"));
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((r, x) => { ws.onopen = r; ws.onerror = () => x(new Error("không nối được vào app")); });
+let n = 0; const calls = new Map(), exceptions = [];
+ws.onmessage = ({ data }) => {
+  const m = JSON.parse(data);
+  if (m.id) { const c = calls.get(m.id); calls.delete(m.id); m.error ? c[1](new Error(m.error.message)) : c[0](m.result); }
+  else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description?.split("\n")[0] || m.params.exceptionDetails.text);
+};
+const cdp = (method, params = {}) => new Promise((r, x) => { calls.set(++n, [r, x]); ws.send(JSON.stringify({ id: n, method, params })); });
+const js = async (expression) => {
+  const r = await cdp("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split("\n")[0] || r.exceptionDetails.text);
+  return r.result.value;
+};
+await cdp("Runtime.enable");
+
+if (command === "eval") { console.log(JSON.stringify(await js(argument), null, 2)); process.exit(0); }
+if (command === "shot") { fs.writeFileSync(argument, Buffer.from((await cdp("Page.captureScreenshot")).data, "base64")); console.log(argument); process.exit(0); }
+
+const until = async (fn, ms = 6000) => { for (const end = Date.now() + ms; ;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(60); } };
+const S = JSON.stringify;
+const log = () => fs.readFileSync(path.join(work, "claude.log"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+const last = (kind, from = 0) => log().slice(from).filter((l) => l.kind === kind).pop();
+const text = (sel) => js(`document.querySelector(${S(sel)})?.innerText ?? null`);
+const count = (sel) => js(`document.querySelectorAll(${S(sel)}).length`);
+const config = () => { try { return fs.readFileSync(path.join(profile, "config.json"), "utf8"); } catch { return ""; } };
+async function click(sel, index = 0) {
+  const at = await until(() => js(`(() => { const e = [...document.querySelectorAll(${S(sel)})].at(${index}); if (!e) return null; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`), 3000);
+  if (!at) throw new Error(`không thấy ${sel} để bấm`);
+  await sleep(120);
+  for (const type of ["mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+}
+const enter = async () => { for (const type of ["rawKeyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }); };
+const type = async (t) => { await js(`document.getElementById("entrada").focus()`); await cdp("Input.insertText", { text: t }); };
+const idle = () => until(() => js("!rodando"));
+// Gõ rồi Enter; trả về vị trí trong log trước khi gửi
+async function send(t) { await idle(); const from = log().length; await type(t); await enter(); return from; }
+const sent = (from, t) => until(() => log().slice(from).find((l) => l.kind === "message" && l.text === t));
+const startOf = (m) => log().find((l) => l.kind === "start" && l.pid === m?.pid);
+
+let failed = 0;
+async function step(name, fn) {
+  let ok = false, got;
+  try { [ok, got] = await fn(); } catch (e) { got = e.message; }
+  if (!ok) failed++;
+  console.log(`${ok ? "✓" : "✗"} ${name}: ${typeof got === "string" ? got : S(got)}`);
+}
+// Màn chào che cửa sổ một lúc sau khi mở; chờ nó xong rồi mới bấm
+await until(() => js(`!document.body.classList.contains("entrando")`), 12000);
+await sleep(500);
+const KEEP = "11111111-1111-4111-8111-111111111111", DROP = "22222222-2222-4222-8222-222222222222", EVIL = "33333333-3333-4333-8333-333333333333";
+const transcripts = () => fs.readdirSync(path.join(work, "claude/projects"), { recursive: true }).filter((f) => f.endsWith(".jsonl")).map((f) => path.basename(f, ".jsonl"));
+const open = async (word) => { await until(() => js(`[...document.querySelectorAll("#lista *")].some((e) => e.textContent.includes(${S(word)}))`)); return js(`sessoes.find((s) => s.titulo.includes(${S(word)}))?.id`); };
+
+await step("Danh sách có đủ 3 cuộc trò chuyện", async () => { await open("keep me"); const r = await js("sessoes.map((s) => s.titulo)"); return [r.length === 3, r]; });
+await step("Mở cuộc trò chuyện cũ thì thấy nội dung", async () => {
+  await js(`abreSessao(${S(KEEP)}, "keep me")`);
+  const t = await until(async () => { const c = await text("#col"); return c?.includes("first answer") && c; });
+  return [!!t && t.includes("keep me"), (t || await text("#col") || "").replace(/\s+/g, " ").slice(0, 80)];
+});
+await step("Gửi tiếp thì đúng nội dung, đúng cuộc trò chuyện, đúng thư mục", async () => {
+  const t = 'verify:echo xin chào "a" $HOME', m = await sent(await send(t), t), s = startOf(m);
+  return [s?.resume === KEEP && s.cwd === fs.realpathSync(path.join(work, "project")) && s.key === null, { text: m?.text, resume: s?.resume?.slice(0, 8), key: s?.key }];
+});
+await step("Câu trả lời hiện ra", async () => { await idle(); const t = await until(async () => { const c = await js(`[...document.querySelectorAll(".msg.claude")].at(-1)?.innerText`); return c?.includes("echo verify:echo") && c; }); return [!!t, (t || "").slice(0, 60)]; });
+await step("Enter lúc bộ gõ tiếng Việt đang ghép chữ thì không gửi", async () => {
+  await idle(); const from = log().length; await type("đang g");
+  await js(`document.getElementById("entrada").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true }))`);
+  await sleep(500); const got = log().slice(from).filter((l) => l.kind === "message").length, left = await js(`document.getElementById("entrada").value`);
+  await js(`document.getElementById("entrada").value = ""`);
+  return [got === 0 && left === "đang g", { gửi: got, còn: left }];
+});
+await step("HTML trong câu trả lời, tên và lịch sử không chạy thành mã", async () => {
+  const from = await send("verify:html"); await sent(from, "verify:html"); await idle();
+  const reply = await until(() => js(`[...document.querySelectorAll(".msg.claude")].at(-1)?.innerText?.includes("onerror")`));
+  await js(`abreSessao(${S(EVIL)}, sessoes.find((s) => s.id === ${S(EVIL)}).titulo)`); await until(async () => (await text("#col"))?.includes("evil answer")); await sleep(300);
+  const imgs = await js(`[...document.images].filter((i) => i.getAttribute("src") === "x").length`), hacked = await js("window.HACKED ?? null");
+  return [reply && imgs === 0 && hacked === null, { hiện_dạng_chữ: reply, ảnh_lạ: imgs, mã_đã_chạy: hacked }];
+});
+for (const [label, index, want] of [["Từ chối", -1, "deny"], ["Cho phép", 0, "allow"]]) await step(`Xin quyền rồi ${label}`, async () => {
+  const t = `verify:permission ${want}`, from = await send(t);
+  const shown = await until(async () => (await count(".perm .btn")) && text(".perm"));
+  await sleep(400); const early = last("decision", from);
+  await click(".perm .btn", index);
+  const d = await until(() => last("decision", from));
+  return [!!shown?.includes("rm -rf /tmp/verify-khong-co-that") && !early && d?.behavior === want, { lệnh_hiện_ra: !!shown?.includes("rm -rf"), tự_trả_lời: !!early, claude_nhận: d?.behavior }];
+});
+await step("Câu hỏi của Claude nhận đúng lựa chọn", async () => {
+  const from = await send("verify:question");
+  await click(".pergunta .op", 1); await click('.pergunta [data-a="ok"]');
+  const a = await until(() => last("answer", from));
+  return [a?.answers?.["Which one?"] === "Beta", a?.answers];
+});
+await step("Tin gửi lúc Claude đang bận thì xếp hàng, dừng xong mới gửi", async () => {
+  const from = await send("verify:permission queue"); await until(() => count(".perm .btn"));
+  await type("verify:echo queued"); await enter(); await sleep(400);
+  const early = log().slice(from).filter((l) => l.kind === "message").length; await click(".perm .btn", -1);
+  const m = await sent(from, "verify:echo queued");
+  return [early === 1 && !!m, { lúc_bận: early, sau_đó: m?.text }];
+});
+await step("Cuộc trò chuyện mới không nối vào cuộc cũ", async () => {
+  await idle(); await sleep(500); await click("#nova"); await until(() => js("sessaoAtual === null"));
+  const from = await send("verify:echo new"), m = await sent(from, "verify:echo new"), s = startOf(m);
+  return [!!s && s.resume === null, { resume: s?.resume }];
+});
+await step("Chế độ quyền được lưu và gửi cho Claude", async () => {
+  await idle(); await js(`(() => { const e = document.getElementById("modo"); e.value = "plan"; e.dispatchEvent(new Event("change")); })()`);
+  const saved = await until(() => /"modo": "plan"/.test(config()));
+  const s = startOf(await sent(await send("verify:echo plan"), "verify:echo plan"));
+  await idle(); await js(`(() => { const e = document.getElementById("modo"); e.value = "default"; e.dispatchEvent(new Event("change")); })()`);
+  await until(() => /"modo": "default"/.test(config()));
+  const back = startOf(await sent(await send("verify:echo default"), "verify:echo default"));
+  return [saved && s?.mode === "plan" && back?.mode === "default", { lưu: !!saved, plan: s?.mode, về_lại: back?.mode }];
+});
+await step("Khóa API được mã hóa, và chỉ dùng khi chọn đăng nhập bằng khóa", async () => {
+  const KEY = "sk-ant-verify-khong-that"; await idle();
+  const r = await js(`vivo.contaSalvar({ entrar: "chave", chave: ${S(KEY)} })`), file = config();
+  const on = startOf(await sent(await send("verify:echo key"), "verify:echo key")); await idle();
+  await js(`vivo.contaSalvar({ entrar: "login" })`);
+  const off = startOf(await sent(await send("verify:echo login"), "verify:echo login")); await idle();
+  await js(`vivo.contaSalvar({ chave: "" })`);
+  const plain = file.includes(KEY) || file.includes(Buffer.from(KEY).toString("base64"));
+  return [r.temChave && !plain && on?.key === KEY && off?.key === null && !/chaveApi/.test(config()), { lộ_trong_file: plain, khi_chọn_khóa: on?.key === KEY, khi_chọn_login: off?.key ?? null }];
+});
+await step("Xóa: bấm một lần chưa xóa, bấm lần hai chỉ xóa đúng cuộc đó", async () => {
+  await js(`menuSessao(document.getElementById("nova"), sessoes.find((s) => s.id === ${S(DROP)}))`);
+  await click('#menu [data-a="apagar"]'); await sleep(400); const once = transcripts();
+  await click('#menu [data-a="apagar"]'); await until(() => !transcripts().includes(DROP)); const twice = transcripts();
+  return [once.includes(DROP) && !twice.includes(DROP) && twice.includes(KEEP) && twice.includes(EVIL), { sau_1_lần: once.length, sau_2_lần: twice.length }];
+});
+
+// Mở từng màn hình: phải có chữ, không văng lỗi, không còn tiếng Bồ Đào Nha
+const leftovers = new Map();
+const PT = /[ãõç]|(?<![\p{L}])(abrir|apagar|arquivos?|buscar|cancelar|conversas?|enviar|esforço|fechar|fundos?|janela|ligad[oa]|desligad[oa]|mensage[mn]s?|mostrar|música|nov[ao]|padrão|pasta|perguntar?|personalizar|responder?|salvar|sem|seus?|suas?|temas?|todas?|você|uma|não)(?![\p{L}])/iu;
+const scan = async (screen) => { for (const t of await js(`(() => { const out = [], seen = (e) => e.offsetParent !== null || e.getClientRects().length; for (const e of document.querySelectorAll("body *")) { if (!seen(e) || e.closest("script,style,.pt-ok")) continue; for (const c of e.childNodes) if (c.nodeType === 3 && c.data.trim()) out.push(c.data.trim()); for (const a of ["title", "placeholder", "aria-label"]) { const v = e.getAttribute(a); if (v) out.push(v); } } return out; })()`)) if (PT.test(t) && !leftovers.has(t)) leftovers.set(t, `${screen}: ${t.slice(0, 60)}`); };
+const screens = [["chính", "null", "#composer"], ["theme", 'abrePicker("claudinho")', "#cards .tc"], ["thư viện", 'abrePicker("biblioteca")', "#bibGrade > *"], ["của tôi", 'abrePicker("meus")', "#importar"], ["đóng picker", "fechaPicker()", "#composer"], ["phím tắt", "abreAtalhos()", "#creditosCaixa > *"], ["credits", "abreCreditos()", "#creditosCaixa > *"], ["đóng credits", "fechaCreditos()", "#composer"], ["mức dùng", "abreUso()", "body"], ["chi tiết", "alternaInfo(true)", "body.info-aberta"], ["thay đổi", "abreAlteracoes()", "body"], ["nhạc", "abrePlayer()", "body"], ["menu tròn", "abreRadial(500, 400)", "body"], ["đóng menu tròn", "fechaRadial()", "body"], ["tùy chỉnh", "abrePersonal()", "#personalCaixa > *"]];
+for (const [name, open_, sel] of screens) await step(`Màn ${name}`, async () => { const before = exceptions.length; await js(`(async () => { await (${open_}); })()`); const ok = await until(() => count(sel)); await sleep(500); await scan(name); return [ok > 0 && exceptions.length === before, exceptions.slice(before)[0] || `${ok} phần tử`]; });
+await step("Các tab của Tùy chỉnh", async () => {
+  const before = exceptions.length, tabs = await js(`[...document.querySelectorAll("#personalCaixa button")].filter((b) => b.dataset.aba || b.dataset.tab).length`);
+  for (let i = 0; i < tabs; i++) { await js(`[...document.querySelectorAll("#personalCaixa button")].filter((b) => b.dataset.aba || b.dataset.tab)[${i}].click()`); await sleep(350); await scan(`tùy chỉnh ${i + 1}`); }
+  await js("fechaPersonal()"); return [tabs >= 5 && exceptions.length === before, exceptions.slice(before)[0] || `${tabs} tab`];
+});
+await step("Không còn tiếng Bồ Đào Nha trên màn hình", async () => [leftovers.size === 0, leftovers.size ? [...leftovers.values()].slice(0, 15) : "sạch"]);
+await step("App không ghi lỗi nào", async () => {
+  // Font tải từ Google: mất mạng không phải lỗi của app
+  // "ResizeObserver loop" là lời nhắc của Chromium: phần còn lại được vẽ ở khung hình sau
+  const bad = fs.readFileSync(path.join(work, "app.log"), "utf8").split("\n").filter((l) => /^\[janela (error|caiu)|^\[janela\] (caiu|travou)|UnhandledPromise|Uncaught/.test(l) && !/fonts\.g(oogleapis|static)\.com|ResizeObserver loop/.test(l));
+  return [!bad.length && !exceptions.length, [...bad, ...exceptions].slice(0, 5).map((l) => l.slice(0, 200)).join(" | ") || "sạch"];
+});
+console.log(failed ? `\n${failed} bước sai` : "\nMọi bước đều đúng");
+ws.close(); process.exit(failed ? 1 : 0);

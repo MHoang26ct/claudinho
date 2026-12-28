@@ -1,0 +1,65 @@
+// Claude Code giả cho verify: nói đúng giao thức mà Agent SDK dùng, không gọi mạng, không tốn hạn mức.
+// Mọi thứ app gửi tới được ghi vào $VERIFY_LOG, mỗi dòng một JSON, để smoke so lại.
+import fs from "node:fs";
+import crypto from "node:crypto";
+import readline from "node:readline";
+
+const args = process.argv.slice(2), arg = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : (args.find((a) => a.startsWith(n + "=")) || "").slice(n.length + 1) || null; };
+const log = (o) => fs.appendFileSync(process.env.VERIFY_LOG, JSON.stringify({ pid: process.pid, ...o }) + "\n");
+const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
+if (args.includes("--version")) { console.log("2.1.999 (Claude Code)"); process.exit(0); }
+const session = arg("--resume") || arg("--session-id") || crypto.randomUUID();
+log({ kind: "start", resume: arg("--resume"), mode: arg("--permission-mode"), model: arg("--model"), cwd: process.cwd(), key: process.env.ANTHROPIC_API_KEY || null });
+
+const waiting = new Map();
+const ask = (tool_name, input) => new Promise((resolve) => {
+  const request_id = crypto.randomUUID();
+  waiting.set(request_id, resolve);
+  log({ kind: "asked", tool: tool_name });
+  out({ type: "control_request", request_id, request: { subtype: "can_use_tool", tool_name, input, tool_use_id: "toolu_" + request_id, permission_suggestions: [] } });
+});
+const base = () => ({ session_id: session, uuid: crypto.randomUUID(), parent_tool_use_id: null });
+function say(text) {
+  const ev = (event) => out({ type: "stream_event", event, ...base() });
+  ev({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+  for (const part of text.match(/[\s\S]{1,12}/g)) ev({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: part } });
+  ev({ type: "content_block_stop", index: 0 });
+  out({ type: "assistant", message: { id: "msg_" + crypto.randomUUID(), type: "message", role: "assistant", model: "claude-gia", content: [{ type: "text", text }], usage: { input_tokens: 10, output_tokens: 5 } }, ...base() });
+}
+async function turn(text) {
+  log({ kind: "message", text, session });
+  out({ type: "system", subtype: "init", cwd: process.cwd(), model: "claude-gia", permissionMode: arg("--permission-mode") || "default", tools: [], mcp_servers: [], slash_commands: [], apiKeySource: "none", output_style: "default", skills: [], plugins: [], claude_code_version: "2.1.999", ...base() });
+  if (text.startsWith("verify:permission")) {
+    const r = await ask("Bash", { command: "rm -rf /tmp/verify-khong-co-that" });
+    log({ kind: "decision", text, behavior: r?.behavior });
+    say(`decision: ${r?.behavior}`);
+  } else if (text.startsWith("verify:question")) {
+    const r = await ask("AskUserQuestion", { questions: [{ question: "Which one?", header: "Pick", multiSelect: false, options: [{ label: "Alpha", description: "first" }, { label: "Beta", description: "second" }] }] });
+    log({ kind: "answer", behavior: r?.behavior, answers: r?.updatedInput?.answers });
+    say("thanks");
+  } else if (text.startsWith("verify:html")) say('**bold** <img src=x onerror="window.HACKED=1"> done');
+  else if (text.startsWith("verify:hang")) return;
+  else say(`echo ${text}`);
+  out({ type: "result", subtype: "success", is_error: false, duration_ms: 5, duration_api_ms: 5, num_turns: 1, result: "ok", total_cost_usd: 0, usage: { input_tokens: 10, output_tokens: 5 }, modelUsage: {}, permission_denials: [], ...base() });
+}
+
+const answers = {
+  initialize: { commands: [{ name: "compact", description: "Compact the conversation", argumentHint: "" }], agents: [], output_style: "default", available_output_styles: ["default"], models: [], account: {}, pid: process.pid },
+  mcp_status: { mcpServers: [{ name: "claudinho", status: "connected" }] },
+  get_context_usage: { totalTokens: 21000, maxTokens: 200000, percentage: 10.5, model: "claude-gia", categories: [{ name: "Messages", tokens: 21000, color: "blue" }], memoryFiles: [] },
+  get_usage: { subscription_type: "pro", rate_limits_available: true, rate_limits: { five_hour: { utilization: 42, resets_at: new Date(Date.now() + 5400e3).toISOString() }, seven_day: { utilization: 17, resets_at: new Date(Date.now() + 3 * 864e5).toISOString() } }, session: { total_cost_usd: 0, total_lines_added: 0, total_lines_removed: 0, total_api_duration_ms: 0 } },
+};
+let busy = Promise.resolve();
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  let m; try { m = JSON.parse(line); } catch { return; }
+  if (m.type === "control_request") {
+    if (!["initialize", "mcp_message"].includes(m.request.subtype)) log({ kind: "control", subtype: m.request.subtype });
+    out({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: answers[m.request.subtype] || {} } });
+    if (m.request.subtype === "interrupt") process.exit(0);
+  } else if (m.type === "control_response") {
+    waiting.get(m.response.request_id)?.(m.response.response); waiting.delete(m.response.request_id);
+  } else if (m.type === "user") {
+    const c = m.message.content, text = typeof c === "string" ? c : c.filter((b) => b.type === "text").map((b) => b.text).join("\n");
+    busy = busy.then(() => turn(text));
+  }
+}).on("close", () => busy.then(() => process.exit(0)));
