@@ -729,6 +729,17 @@ body:not(.themed) .janelinha { background: var(--menu); }
 .plano.solto .solta { display: none; }
 .plano.solto ol { max-height: none; }
 
+/* Side question */
+.janelinha[data-id="btw"] .jl-corpo { display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.btw-fio { flex: 1; min-height: 0; overflow-y: auto; font-size: 13.5px; }
+.btw-p { width: fit-content; max-width: 88%; margin: 10px 0 8px auto; padding: 6px 11px; border-radius: 12px 12px 4px 12px; background: var(--hover); white-space: pre-wrap; overflow-wrap: anywhere; }
+.btw-p:first-child { margin-top: 0; }
+.btw-fio .msg.claude { margin: 0; }
+.btw-erro { margin: 0; color: var(--err); overflow-wrap: anywhere; }
+.btw-caixa { display: flex; gap: 8px; align-items: flex-end; }
+.btw-caixa textarea { flex: 1; min-width: 0; field-sizing: content; max-height: 110px; resize: none; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--campo); color: inherit; font: inherit; font-size: 13.5px; }
+.btw-caixa textarea:focus { outline: none; border-color: var(--accent); }
+
 /* Music player */
 .player { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .disco { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: var(--code); border: 1px solid var(--line-2); flex: none; }

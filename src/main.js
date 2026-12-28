@@ -9,7 +9,7 @@ import { z } from "zod";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { montaMenu } from "./menu.js";
@@ -225,7 +225,7 @@ async function comandos(j) {
     const ac = new AbortController();
     let solta;
     const espera = new Promise((r) => (solta = r));
-    const q = query({ prompt: (async function* () { await espera; })(), options: { cwd, abortController: ac, systemPrompt: { type: "preset", preset: "claude_code" } } });
+    const q = query({ prompt: (async function* () { await espera; })(), options: { cwd, abortController: ac, settings: { disableAllHooks: true }, systemPrompt: { type: "preset", preset: "claude_code" } } });
     try { lista = await q.supportedCommands(); } finally { solta(); ac.abort(); q.return?.().catch(() => {}); }
   }
   const r = lista.map((c) => ({ nome: c.name, descricao: c.description || "", dica: c.argumentHint || "" }));
@@ -537,6 +537,7 @@ function criarJanela(sessao) {
   if (!principal) principal = j;
   win.on("closed", () => {
     if (j.atual) j.atual.ac.abort();
+    j.btw?.abort();
     janelas.delete(id);
     if (principal === j) principal = janelas.values().next().value || null;
   });
@@ -641,7 +642,7 @@ async function comConsulta(j, fn) {
   const ac = new AbortController();
   let solta;
   const espera = new Promise((r) => (solta = r));
-  const q = query({ prompt: (async function* () { await espera; })(), options: { cwd: j.cwd, resume: j.sessionId || undefined, model: config.model || undefined, abortController: ac, systemPrompt: { type: "preset", preset: "claude_code" }, mcpServers: { claudinho: servidorTemasPara(j) } } });
+  const q = query({ prompt: (async function* () { await espera; })(), options: { cwd: j.cwd, resume: j.sessionId || undefined, model: config.model || undefined, abortController: ac, settings: { disableAllHooks: true }, systemPrompt: { type: "preset", preset: "claude_code" }, mcpServers: { claudinho: servidorTemasPara(j) } } });
   try { return await fn(q); } finally { solta(); ac.abort(); q.return?.().catch(() => {}); }
 }
 ipcMain.handle("painel", async (e) => {
@@ -661,6 +662,46 @@ ipcMain.handle("painel", async (e) => {
       conectores: (conectores || []).map((c) => ({ nome: c.name, estado: c.status, erro: c.error || "" })),
     };
   } catch (err) { return { ambiente, erro: String(err?.message || err) }; }
+});
+// A side question (/btw): Claude Code answers from what the conversation holds,
+// without tools and without writing it down. The running turn can answer while
+// it works; if it ends first, the question goes to a query of its own.
+ipcMain.handle("btw", async (e, pergunta, antes) => {
+  const j = J(e), ac = new AbortController();
+  j.btw?.abort(); j.btw = ac;
+  const history = (Array.isArray(antes) ? antes : []).slice(-20).map((x) => ({ question: String(x?.question || ""), response: String(x?.response || "") }));
+  const faz = (q) => q.askSideQuestion(String(pergunta || ""), { history, signal: ac.signal });
+  try {
+    let r, turno_ = j.atual;
+    if (turno_) try { r = await faz(turno_.q); } catch (err) {
+      for (let i = 0; i < 20 && j.atual === turno_ && !ac.signal.aborted; i++) await new Promise((ok) => setTimeout(ok, 100));
+      if (ac.signal.aborted || j.atual === turno_) throw err;
+    }
+    r ??= await comConsulta(j, faz);
+    return r?.response && !r.synthetic ? { texto: r.response } : { erro: r?.response || "Claude had no answer. Try asking again." };
+  } catch (err) { return ac.signal.aborted ? { parou: true } : { erro: String(err?.message || err) }; }
+  finally { if (j.btw === ac) j.btw = null; }
+});
+ipcMain.handle("btw_parar", (e) => { J(e).btw?.abort(); });
+// Hand a conversation to the Claude app, which only lists the ones it knows:
+// Claude Code does it itself (claude --desktop --resume), but only from a
+// terminal, so it gets one from script(1). It uses Claude Code's own login.
+ipcMain.handle("abrir_no_claude", async (e, id, cwd) => {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { erro: "Send a message first." };
+  if ([...janelas.values()].some((o) => o.atual && o.sessionId === id)) return { erro: "Wait for Claude to finish first." };
+  const exe = acharClaude();
+  if (!exe) return { erro: "Claude Code was not found on this Mac." };
+  return await new Promise((ok) => {
+    const p = spawn("/usr/bin/script", ["-q", "/dev/null", exe, "--desktop", "--resume", id], { cwd: cwd && fs.existsSync(cwd) ? cwd : J(e).cwd, env: { ...process.env, PATH: pathFilhos(exe) }, stdio: ["ignore", "pipe", "ignore"], timeout: 30000 });
+    let saida = "";
+    p.stdout.on("data", (d) => { saida += d; });
+    p.on("error", (err) => ok({ erro: err.message }));
+    p.on("close", (codigo) => {
+      // what the terminal shows, without its colours and control characters
+      const dito = saida.replace(/\x1b\[[0-9;?]*[a-zA-Z]|\^D|[\x00-\x08\x0b-\x1f]/g, "").trim();
+      ok(codigo === 0 ? { ok: true } : { erro: dito.slice(-300) || "Claude Code did not answer." });
+    });
+  });
 });
 // Plan usage: the subscription's windows (5 hours, week, per model) and this
 // session's totals, as Claude Code's /usage reads them. The SDK marks this
@@ -709,7 +750,7 @@ ipcMain.handle("desfazer", async (e, { uuid, simular }) => {
   const ac = new AbortController();
   let solta;
   const espera = new Promise((r) => (solta = r));
-  const q = query({ prompt: (async function* () { await espera; })(), options: { cwd, resume: sessionId, enableFileCheckpointing: true, abortController: ac } });
+  const q = query({ prompt: (async function* () { await espera; })(), options: { cwd, resume: sessionId, enableFileCheckpointing: true, abortController: ac, settings: { disableAllHooks: true } } });
   try { return await q.rewindFiles(uuid, { dryRun: !!simular }); }
   catch (e) { return { canRewind: false, error: String(e.message || e) }; }
   finally { solta(); ac.abort(); q.return?.().catch(() => {}); }

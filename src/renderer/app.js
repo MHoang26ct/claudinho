@@ -27,6 +27,7 @@ const ICONE = {
   pino: svg('<path d="M9 4.5h6l-1 5 3 3H7l3-3zM12 12.5V20"/>'),
   exportar: svg('<path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5"/><path d="M5 16.5v2a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-2"/>'),
   pasta: svg('<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
+  abrir: svg('<path d="M14 4h6v6M20 4l-8.5 8.5M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>'),
   janela: svg('<rect x="3.5" y="5.5" width="13" height="13" rx="2"/><path d="M8.5 5.5V4.5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-1"/>'),
   duplicar: svg('<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>'),
 };
@@ -127,10 +128,11 @@ function leEmVoz(texto, botao) {
   u.onend = u.onerror = () => botao.classList.remove("falando");
   botao.classList.add("falando"); fala.speak(u);
 }
-async function ramifica(uuid) {
-  if (!uuid || rodando) return;
+// `uuid` null copies the whole conversation; a reply without an id can't be branched from.
+async function ramifica(uuid, nome) {
+  if (uuid === undefined || rodando) return;
   const base = $("titulo").textContent.replace(/ \(branch\)$/, "");
-  const r = await vivo.ramificar(sessaoAtual, uuid, `${base} (branch)`);
+  const r = await vivo.ramificar(sessaoAtual, uuid, nome || `${base} (branch)`);
   if (!r) { nota("Couldn't branch this conversation.", true); return; }
   if (r.cwd && r.cwd !== $("pasta").title) { mostraPasta(r.cwd); todosComandos = buscandoComandos = null; }
   await abreSessao(r.id, r.titulo); carregaSessoes();
@@ -262,6 +264,12 @@ async function envia(textoForcado) {
   if (t === "/import") { limpa(); importaMotion(); return; }
   if (t === "/customize") { limpa(); abrePersonal(); return; }
   if (t === "/new") { novaConversa(); limpa(); return; }
+  const [, nomeAcao, resto = ""] = /^\/([a-z]+)(?:\s+([^]+))?$/.exec(t) || [];
+  if (Object.hasOwn(ACOES_LOCAIS, nomeAcao) && !todosComandos?.some((c) => c.nome === nomeAcao && !c.local)) {
+    // text the command can't use stays in the box instead of vanishing
+    if (resto && !(ACEITA_TEXTO[nomeAcao]?.test(resto))) { nota(nomeAcao === "copy" ? "/copy takes a number, like /copy 2." : `/${nomeAcao} works on its own, without text after it.`); fechaComandos(); return; }
+    limpa(); ACOES_LOCAIS[nomeAcao](resto.trim()); return;
+  }
   if (rodando) {
     fila.push({ t, junto: [...junto] }); limpa();
     if (junto === anexos) { anexos = []; desenhaAnexos(); }
@@ -305,11 +313,40 @@ const LOCAIS = [
   { nome: "import", descricao: "Import an animation made in ASCII Motion" },
   { nome: "customize", descricao: "Backgrounds, colors, fonts, sounds, music, icon and name" },
   { nome: "new", descricao: "Start a new conversation" },
+  { nome: "btw", dica: "[question]", descricao: "Ask a side question without adding to the conversation" },
+  { nome: "resume", dica: "[search]", descricao: "Find another conversation" },
+  { nome: "diff", descricao: "See every change in this conversation" },
+  { nome: "rewind", descricao: "Undo the file changes since your last message" },
+  { nome: "branch", dica: "[name]", descricao: "Continue in a copy of this conversation" },
+  { nome: "export", descricao: "Save this conversation as Markdown" },
+  { nome: "plan", dica: "[task]", descricao: "Switch to plan mode" },
+  { nome: "copy", dica: "[N]", descricao: "Copy Claude's last reply, or the Nth one from the end" },
+  { nome: "desktop", descricao: "Open this conversation in the Claude app" },
+  { nome: "help", descricao: "Keyboard shortcuts" },
 ].map((c) => ({ ...c, local: true }));
+// Claude Code refuses these outside its terminal; the app has its own way to do
+// them. It leaves them out of its list, so a name found there is the project's
+// own command, and that one runs.
+const ACOES_LOCAIS = {
+  btw: (pergunta) => abreBtw(pergunta),
+  resume: (termo) => { recolhe(false); $("busca").value = termo; $("busca").dispatchEvent(new Event("input")); $("busca").focus(); },
+  diff: () => abreAlteracoes(),
+  rewind: () => { const m = [...col.querySelectorAll(".msg.eu")].pop(); if (!m) { nota("There is nothing to undo yet."); return; } m.scrollIntoView({ block: "center" }); desfazDaqui(m); },
+  branch: (nome) => { if (rodando) nota("Wait for Claude to finish before branching."); else if (sessaoAtual) ramifica(null, nome); else nota("There is nothing to branch from yet."); },
+  export: () => { if (sessaoAtual) exportaSessao(conversaAtual()); else nota("There is nothing to export yet."); },
+  plan: (tarefa) => { $("modo").value = "plan"; $("modo").dispatchEvent(new Event("change")); if (tarefa) { entrada.value = tarefa; envia(); } else nota(rodando ? "Plan mode starts with your next message. What Claude is doing now goes on as before." : "Plan mode: Claude only reads and plans until you approve."); },
+  copy: (n) => { const b = [...col.querySelectorAll('.acoes [data-a="copiar"]')].at(-(parseInt(n, 10) || 1)); if (!b) { nota("There is no reply to copy yet."); return; } b.click(); nota("Copied."); },
+  desktop: () => { if (sessaoAtual) abreNoClaude(conversaAtual()); else nota("Send a message first."); },
+  help: () => abreAtalhos(),
+};
+const ACEITA_TEXTO = { btw: /./, resume: /./, branch: /./, plan: /./, copy: /^\s*[1-9]\d*\s*$/ };
+// Listed by Claude Code, but it always answers that it can't run outside the terminal.
+const SEM_USO = new Set(["fast"]);
 let todosComandos = null, buscandoComandos = null, cmdVis = [], cmdSel = 0;
 function carregaComandos() {
   buscandoComandos ??= vivo.comandos().then((l) => {
-    todosComandos = [...LOCAIS, ...(l || []).filter((c) => !c.nome.startsWith("_") && !LOCAIS.some((x) => x.nome === c.nome))];
+    const locais = LOCAIS.filter((x) => !(Object.hasOwn(ACOES_LOCAIS, x.nome) && l?.some((c) => c.nome === x.nome)));
+    todosComandos = [...locais, ...(l || []).filter((c) => !c.nome.startsWith("_") && !SEM_USO.has(c.nome) && !locais.some((x) => x.nome === c.nome))];
     if (comandosEl.classList.contains("on")) mostraComandos();
   }).catch(() => { todosComandos = LOCAIS; });
 }
@@ -562,6 +599,7 @@ async function carregaSessoes() {
   $("contaConversas").textContent = sessoes.length;
 }
 const sessaoPorId = (id) => sessoes.find((x) => x.id === id);
+const conversaAtual = () => sessaoPorId(sessaoAtual) || { id: sessaoAtual, titulo: $("titulo").textContent, cwd: $("pasta").title };
 function mostraEscopo() {
   document.querySelectorAll(".escopo [data-todas]").forEach((b) => b.classList.toggle("on", (b.dataset.todas === "1") === todasPastas));
   document.body.classList.toggle("todas-pastas", todasPastas);
@@ -587,7 +625,7 @@ $("busca").addEventListener("input", () => {
 function menuSessao(ancora, s) {
   const r = ancora.getBoundingClientRect();
   menu.innerHTML = `<button data-a="fixar">${ICONE.pino}${fixadas.has(s.id) ? "Unpin" : "Pin to top"}</button><button data-a="renomear">${ICONE.lapis}Rename</button>`
-    + `<button data-a="janela">${ICONE.janela}Open in new window</button><button data-a="duplicar">${ICONE.duplicar}Duplicate</button><button data-a="exportar">${ICONE.exportar}Export (Markdown)</button><button data-a="apagar" class="perigo">${ICONE.lixo}Delete</button>`;
+    + `<button data-a="janela">${ICONE.janela}Open in new window</button><button data-a="duplicar">${ICONE.duplicar}Duplicate</button><button data-a="claude">${ICONE.abrir}Open in Claude</button><button data-a="exportar">${ICONE.exportar}Export (Markdown)</button><button data-a="apagar" class="perigo">${ICONE.lixo}Delete</button>`;
   const gAtual = grupoDaConversa(s.id);
   menu.insertAdjacentHTML("beforeend", `<div class="menu-sep"></div><div class="menu-cores">${CORES_CONVERSA.map((c) => `<button class="cor${coresConversa[s.id] === c ? " on" : ""}" data-cor="${c}" style="--cor:${c}" title="Color"></button>`).join("")}<button class="cor sem" data-cor="" title="No color"></button></div>`
     + `<div class="menu-sep"></div><div class="menu-rotulo">Group</div>${Object.keys(grupos).map((g) => `<button data-grupo="${esc(g)}"${g === gAtual ? ' class="on"' : ""}>${ICONE.pasta}${esc(g)}</button>`).join("")}`
@@ -606,13 +644,20 @@ function menuSessao(ancora, s) {
     const r2 = await vivo.ramificar(s.id, null, `${s.titulo} (copy)`, s.cwd);
     if (r2) { if (r2.cwd && r2.cwd !== $("pasta").title) { mostraPasta(r2.cwd); todosComandos = buscandoComandos = null; } await abreSessao(r2.id, r2.titulo); carregaSessoes(); }
   };
-  menu.querySelector('[data-a="exportar"]').onclick = async () => { fechaMenu(); const f = await vivo.exportar(s.id, s.titulo, s.cwd); if (f?.erro) nota(`Couldn't export: ${f.erro}`, true); else if (f) nota(`Exported: ${f}`); };
+  menu.querySelector('[data-a="exportar"]').onclick = () => { fechaMenu(); exportaSessao(s); };
+  menu.querySelector('[data-a="claude"]').onclick = () => { fechaMenu(); abreNoClaude(s); };
   const apagar = menu.querySelector('[data-a="apagar"]');
   apagar.onclick = async () => {
     if (!apagar.dataset.certeza) { apagar.dataset.certeza = "1"; apagar.innerHTML = `${ICONE.lixo}Confirm: delete`; return; }
     fechaMenu();
     if (await vivo.apagar(s.id, s.cwd)) { if (sessaoAtual === s.id) novaConversa(); carregaSessoes(); }
   };
+}
+async function exportaSessao(s) { const f = await vivo.exportar(s.id, s.titulo, s.cwd); if (f?.erro) nota(`Couldn't export: ${f.erro}`, true); else if (f) nota(`Exported: ${f}`); }
+async function abreNoClaude(s) {
+  nota("Opening in the Claude app…");
+  const r = await vivo.abrirNoClaude(s.id, s.cwd);
+  if (r?.erro) nota(`Couldn't open it in Claude: ${r.erro}`, true); else nota("Opened in the Claude app. Continue it in one place at a time.");
 }
 const fechaMenu = () => menu.classList.remove("on");
 addEventListener("pointerdown", (e) => { if (!e.target.closest(".menu, .mais")) fechaMenu(); });
@@ -640,6 +685,7 @@ async function abreSessao(id, titulo) {
   if (!hist) return;
   if (alvo?.cwd && alvo.cwd !== pastaAntes) { mostraPasta(alvo.cwd); todosComandos = buscandoComandos = null; }
   window.transicaoDither?.();
+  if (id !== sessaoAtual) limpaBtw();
   sessaoAtual = id; $("titulo").textContent = titulo;
   col.innerHTML = ""; ferramentas.clear(); segmento = null; bufferTexto = ""; tiraPensando(); escondePlano(); $("medidor").hidden = true;
   for (const m of hist) {
@@ -654,6 +700,7 @@ async function abreSessao(id, titulo) {
 async function novaConversa() {
   if (rodando || !(await vivo.nova())) return;
   window.transicaoDither?.();
+  limpaBtw();
   sessaoAtual = null; $("titulo").textContent = "New conversation";
   ferramentas.clear(); segmento = null; bufferTexto = ""; tiraPensando(); telaInicial(); marcaSessao(); escondePlano(); $("medidor").hidden = true; entrada.focus();
 }
@@ -1304,7 +1351,7 @@ function avisaSistema(titulo, corpo) {
 // ---- shortcuts ---------------------------------------------------------------------------
 function abreAtalhos() {
   const A = [["Enter", "Send (joins the queue while Claude is working)"], ["⇧ Enter", "New line"], ["/", "App and Claude Code commands"], ["⌘ N", "New conversation"], ["⇧ ⌘ N", "New window"], ["⌘ K", "Search conversations"],
-    ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide details"], ["⌥ ↑ / ↓", "Jump between your messages"], ["⌘ V", "Paste an image as an attachment"], ["Esc", "Close menus and panels"], ["⌘ /", "This list"], ["⇧ ⌘ Space", "Show Claudinho from anywhere"]];
+    ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide details"], ["⌘ ;", "Ask a side question"], ["⌥ ↑ / ↓", "Jump between your messages"], ["⌘ V", "Paste an image as an attachment"], ["Esc", "Close menus and panels"], ["⌘ /", "This list"], ["⇧ ⌘ Space", "Show Claudinho from anywhere"]];
   creditosCaixa.innerHTML = `<div class="cred-topo"><span class="marca"><b>Shortcuts</b></span><button class="icone" id="fechaCreditos" title="Close (Esc)">${ICONE.erro}</button></div>
     <section class="atalhos">${A.map(([k, d]) => `<div><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join("")}</section>`;
   creditosCaixa.querySelector("#fechaCreditos").onclick = fechaCreditos;

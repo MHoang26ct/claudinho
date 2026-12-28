@@ -44,6 +44,8 @@ const checks = {
     for (const c of handled) if (!invoked.has(c)) errors.push(`main process xử lý kênh "${c}" nhưng preload.cjs không gọi`);
     const exposed = new Set(all(/^ {2}([\w$]+): /gm, preload));
     for (const f of src.filter((f) => f.startsWith("src/renderer/"))) for (const n of new Set(all(/\bvivo\??\.([\w$]+)/g, noComments(read(f))))) if (!exposed.has(n)) errors.push(`${f}: vivo.${n} không có trong preload.cjs`);
+    // Hỏi thông tin mà không gửi tin (prompt chỉ chờ) thì không được chạy hook của người dùng.
+    for (const [i, l] of main.split("\n").entries()) if (/await espera; \}\)\(\)/.test(l) && !/disableAllHooks: true/.test(l)) errors.push(`main process, dòng ${i + 1}: query chỉ để hỏi thông tin phải có settings: { disableAllHooks: true }`);
     // Bản đóng gói chỉ mang theo "dependencies": thiếu ở đó thì npm start vẫn chạy mà bản .dmg hỏng.
     const deps = JSON.parse(read("package.json")).dependencies || {};
     for (const f of src) for (const n of all(/^import (?:[^"]*? from )?"([^"./][^"]*)"/gm, read(f))) {

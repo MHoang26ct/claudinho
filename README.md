@@ -39,6 +39,7 @@ npm run dist       # builds the .dmg and .zip for arm64 and x64 in dist/
 - **Project folder** (sidebar): the folder Claude Code works in (`~/Projects` at first).
 - **List**: "All" shows the Claude Code conversations of every project (from the terminal, the Code tab of the Claude app and other windows), each with its project name; "This folder" shows only the current one. The list syncs by itself, and ⟳ forces it. Opening a conversation from another project takes the window to its folder. Conversations from claude.ai chat do not appear: they live on Anthropic's servers, with no official access.
 - **Organize**: pin, duplicate, export as Markdown, rename, delete, colour, or drag into groups (⋯ menu). Search (⌘ K) also looks inside the messages.
+- **Open in Claude** (⋯ menu, or `/desktop`): the Claude app only lists conversations it knows, so one started here shows up there after this. It needs Claude Code signed in with a Claude account.
 - **Several windows**: open a conversation in another window (⋯ menu) or a new window with ⇧ ⌘ N; each one has its own conversation. Closing every window keeps the app running in the Dock.
 - **Message navigator**: a column of dots on the left of a conversation, one per message you sent. Hover to preview, click to jump, arrow keys to move. It hides itself when the window is too narrow for it.
 
@@ -46,7 +47,8 @@ npm run dist       # builds the .dmg and .zip for arm64 and x64 in dist/
 
 - **Model, permissions and effort**: each menu explains its options. With permissions on "Ask", every tool that needs approval appears as a card with Allow, Always this session and Deny. Models come from your own Claude Code, so new ones show up by themselves; older ones are under More models. Effort sets how much Claude thinks, from Default to Max, and Ultracode lets it split a big task among many agents, for that conversation only.
 - **Attachments**: use the paperclip, drag files into the window or paste images (⌘ V). Images go to Claude; it opens other files by their path. Large pasted texts become an attachment you can open and edit.
-- **Commands**: type `/` for the app's commands and Claude Code's (skills, `/compact`, `/review`…). Arrows choose, Tab completes, Enter runs. `/new` starts a conversation. `!command` asks Claude to run something in the terminal.
+- **Commands**: type `/` for the app's commands and Claude Code's (skills, `/compact`, `/review`…). Arrows choose, Tab completes, Enter runs. `/new` starts a conversation; `/resume`, `/diff`, `/rewind`, `/branch`, `/export`, `/plan` and `/copy` do here what they do in the terminal. `!command` asks Claude to run something in the terminal.
+- **Side questions**: `/btw` (or ⌘ ;) opens a small window to ask about the conversation, even while Claude works. Claude can't use tools there, and nothing is added to the conversation.
 - **Answers**: copy, read aloud, or **branch from here** (a new conversation from that answer; the original stays as it was). Long answers come folded, with an index of their headings.
 - **Claude's questions** become a form with the options. New conversations get an automatic title.
 
