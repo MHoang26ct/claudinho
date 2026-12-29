@@ -48,22 +48,27 @@ npm run dist       # builds the .dmg and .zip for arm64 and x64 in dist/
 - **Model, permissions and effort**: each menu explains its options. With permissions on "Ask", every tool that needs approval appears as a card with Allow, Always this session and Deny. Models come from your own Claude Code, so new ones show up by themselves; older ones are under More models. Effort sets how much Claude thinks, from Default to Max, and Ultracode lets it split a big task among many agents, for that conversation only.
 - **Attachments**: use the paperclip, drag files into the window or paste images (⌘ V). Images go to Claude; it opens other files by their path. Large pasted texts become an attachment you can open and edit.
 - **Commands**: type `/` for the app's commands and Claude Code's (skills, `/compact`, `/review`…). Arrows choose, Tab completes, Enter runs. `/new` starts a conversation; `/resume`, `/diff`, `/rewind`, `/branch`, `/export`, `/plan` and `/copy` do here what they do in the terminal. `!command` asks Claude to run something in the terminal.
-- **Side questions**: `/btw` (or ⌘ ;) opens a small window to ask about the conversation, even while Claude works. Claude can't use tools there, and nothing is added to the conversation.
+- **Side chat**: `/btw` (or ⌘ ;) opens a tab to ask about the conversation, even while Claude works. Claude can't use tools there, and nothing is added to the conversation.
 - **Answers**: copy, read aloud, or **branch from here** (a new conversation from that answer; the original stays as it was). Long answers come folded, with an index of their headings.
 - **Claude's questions** become a form with the options. New conversations get an automatic title.
 
 ### While Claude works
 
 - **Queue**: what you send waits and goes out when Claude finishes. Its task list stays above the message field, and the meter next to the button shows how much of the context is used.
-- **Activity**: reasoning appears in a collapsible block, each tool becomes a small block on the rail at the top (click to go to it), edits appear as a diff, and the wallpaper reacts.
-- **Undo**: hover over one of your messages and click the arrow to return the files Claude changed from there on to what they were, with a preview first. Right-click a block on the rail to go back to before that step.
-- **Details** (⌘ J): the panel on the right. **Changes** lists what differs from the last commit, and the branch's pull request with its checks if you use the GitHub CLI (`gh`). Open a file to see its diff, click a line to comment and send the comments to Claude. **Background tasks** shows agents and commands still running, with Stop. **Plan** keeps Claude's last plan, and **Memory** opens the instruction files Claude Code loads, to edit them. `/tasks`, `/memory` and `/status` open it too.
-- **Files** (⇧ ⌘ E): browse the project, find a file by name, read and edit it. It keeps your draft, shows the new version when Claude changes the file, and never leaves the project folder.
-- **Terminal** (⌃ `): your own shell in the project folder, in tabs. Closing this window keeps the shells running; closing the app's window ends them. ⌘ W closes the tab. **Add to message** puts the selection, or what is on screen, in your message.
+- **Activity**: reasoning appears in a collapsible block, edits appear as a diff, and the wallpaper reacts.
+- **Undo**: hover over one of your messages and click the arrow to return the files Claude changed from there on to what they were, with a preview first.
+- **Details** (⇧ ⌘ J): the column on the right. It shows where Claude is working, how full the context is, the connectors, the files this conversation changed and what differs from the last commit. Background tasks and Claude's last plan appear when there are any. **Memory** opens the instruction files Claude Code loads, to edit them. `/memory` and `/status` open it too.
+- **Side panel** (⌥ ⌘ B): tabs on the right, like a browser's, in the place of the details. The + button opens them, and closing the panel keeps them as they are. Drag its left edge to resize it, or expand it over the conversation; it steps back when Claude asks for something. The next time the app opens, the same tabs come back.
+- **Changes** (⇧ ⌘ D, `/diff`): what differs from the last commit, with the branch's pull request and its checks if you use the GitHub CLI (`gh`), or what Claude edited in this conversation. Click a file to see its diff, click a line to comment, and send the comments to Claude.
+- **Background tasks** (`/tasks`): the agents and commands still running, what each one was asked and its output, with Stop.
+- **Files** (⇧ ⌘ F): browse the project or find a file by name, and open each one in a tab of its own. Text can be edited; Markdown, CSV and SVG switch between Preview and Edit. Word, Excel, PowerPoint, PDF, pictures (HEIC and TIFF too), sound and video can be viewed. It keeps your draft, shows the new version when Claude changes the file, and never leaves the project folder.
+  - Office files are shown in a simplified view made by macOS, without charts, and up to 4,096 rows for each sheet. **Open** opens the real thing in its own app.
+- **Terminal** (⌘ J or ⌃ `): your own shells in the project folder. Closing the tab keeps them running; closing the app's window ends them. ⌘ W ends the shell in use. **Add to message** puts the selection, or what is on screen, in your message.
 - **Browser** (⇧ ⌘ P): a page beside the conversation, for the app you are building or any site. Attach a picture of the page or the errors in its console. It has a profile of its own, apart from your browser, and pages can't use the camera, microphone, location or notifications.
-- **Floating windows**: **Changes** (every changed file, with its diff), Claude's **plan** and the **music player**. Drag by the title, resize by the corner, pin to keep one open in the same place.
+- **Claude in the Browser**: Claude can open a page there, read it, click, type, take a picture and check the console, to try what it builds. Your mouse and cursor stay yours, so you can keep typing meanwhile. Pages on this Mac (`localhost`) are free to use; any other site asks you first, once until you close the app. In Plan mode it only looks. It can't hover, drag, choose or download files, or see inside embedded pages.
+- **Music player**: a small window over the wallpaper. Drag it by the title, resize it by the corner, pin it to keep it in the same place.
 - **Notifications**: with the window in the background, you are told when Claude finishes or needs approval. When the plan limit is hit, the app can continue by itself once it resets.
-- **Plan usage** (button at the top): Clawd works out at the gym, gets tired as the 5-hour session fills up and sleeps at the limit, with the time it resets. Also shows the week and the usage per model.
+- **Usage** (button at the top): Clawd works out at the gym, gets tired as the 5-hour session fills up and sleeps at the limit, with the time it resets. Also shows the week and the usage per model.
 
 ### Wallpapers
 
@@ -99,7 +104,14 @@ Claude Code's mascot follows what Claude is doing from beside the message field:
 | ⇧ ⌘ N | New window |
 | ⌘ K | Search |
 | ⌘ B | Show or hide the sidebar |
-| ⌘ J | Show or hide the details |
+| ⌥ ⌘ B | Show or hide the side panel |
+| ⇧ ⌘ J | Show or hide the details |
+| ⌘ J or ⌃ ` | Terminal, and back to the conversation |
+| ⇧ ⌘ F | Files |
+| ⇧ ⌘ D | Changes |
+| ⇧ ⌘ P | Browser |
+| ⌘ ; | Side chat |
+| ⌘ W | Close the shell or tab in use, or else the window |
 | ⌥ ↑ / ↓ | Move between your messages |
 | ⌘ / | All the shortcuts |
 | ⇧ ⌘ Space | Bring Claudinho up from anywhere; press again to hide it |
@@ -108,10 +120,12 @@ Claude Code's mascot follows what Claude is doing from beside the message field:
 
 - `src/main.js`: the window and the bridge to Claude Code (`query()` from `@anthropic-ai/claude-agent-sdk`), permissions and the theme tools Claude can call.
 - `src/preload.cjs`: the calls the window can make.
+- `src/claude-web.js`: the Browser as tools Claude can call, and which sites it may use; `pagina-claude.js` is what runs inside the page.
+- `src/arquivos.js` and `src/ver-arquivo.js`: the project's files, and turning Office documents and rare pictures into something the window can show, with what macOS brings.
 - `src/renderer/`: the interface (`index.html`, `app.css`, `app.js`) and the wallpaper engine (`wallpapers/`).
 - `src/renderer/wallpapers/arte.mjs`: plays the ASCII Magic pieces and imported animations; `magia-indice.js` is generated by `node tools/indice-magia.mjs`.
 - `src/renderer/personalizar.js`: the Customize panel; `vidro.js` draws the glass of each part of the window.
-- `src/renderer/extras.js`, `clawd-arte.js`, `clawd.js`, `interface.js`, `os.js`: reasoning, diffs, undo, questions, limits, Clawd, the activity rail, the floating windows and the radial menu.
+- `src/renderer/extras.js`, `clawd-arte.js`, `clawd.js`, `interface.js`, `os.js`: reasoning, diffs, undo, questions, limits, Clawd, the music player and the radial menu. `guias.js` is the side panel; `mudancas.js`, `arquivos.js` (with `ver.js`, how each kind of file looks), `terminal.js`, `web.js`, `btw.js`, `tarefas.js` and `uso.js` are its tabs, and `painel.js` the details.
 - `src/renderer/simulador.js`: opens the interface in an ordinary browser with made-up answers, to work on the visuals without Claude Code.
 - `docs/pesquisa-melhorias.md`: the original author's research on what users ask for (in Portuguese).
 

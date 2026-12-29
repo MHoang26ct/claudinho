@@ -15,7 +15,7 @@ if (args.includes("--desktop")) {
   console.log(`Opening session ${arg("--resume")} in Claude Desktop`); process.exit(0);
 }
 const session = arg("--resume") || arg("--session-id") || crypto.randomUUID();
-log({ kind: "start", resume: arg("--resume"), mode: arg("--permission-mode"), model: arg("--model"), effort: arg("--effort"), settings: arg("--settings"), wait: process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS ?? null, cwd: process.cwd(), key: process.env.ANTHROPIC_API_KEY || null });
+log({ kind: "start", resume: arg("--resume"), mode: arg("--permission-mode"), model: arg("--model"), effort: arg("--effort"), settings: arg("--settings"), allowed: arg("--allowedTools"), wait: process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS ?? null, cwd: process.cwd(), key: process.env.ANTHROPIC_API_KEY || null });
 
 // Tên model bịa ra để biết app lấy từ đây chứ không ghi sẵn. "overflow" là model cũ, Claude Code xếp vào "More models".
 // Có file <VERIFY_LOG>.novo thì coi như Claude Code vừa cập nhật và có thêm model.
@@ -42,6 +42,13 @@ const ask = (tool_name, input) => new Promise((resolve) => {
   log({ kind: "asked", tool: tool_name });
   out({ type: "control_request", request_id, request: { subtype: "can_use_tool", tool_name, input, tool_use_id: "toolu_" + request_id, permission_suggestions: [] } });
 });
+// Gọi một công cụ của app (MCP server nằm trong app), đúng đường mà Claude Code thật dùng
+const mcp = (server_name, method, params = {}) => new Promise((resolve) => {
+  const request_id = crypto.randomUUID();
+  waiting.set(request_id, (r) => resolve(r?.mcp_response?.result ?? { error: r?.mcp_response?.error }));
+  out({ type: "control_request", request_id, request: { subtype: "mcp_message", server_name, message: { jsonrpc: "2.0", id: request_id, method, params } } });
+});
+let pageText = ""; // trang đọc được lần gần nhất: ref "~Save" nghĩa là ref của dòng có chữ đó
 const base = () => ({ session_id: session, uuid: crypto.randomUUID(), parent_tool_use_id: null });
 function say(text) {
   const ev = (event) => out({ type: "stream_event", event, ...base() });
@@ -74,6 +81,23 @@ async function turn(text) {
     again("task_started", start); again("task_notification", { status: "completed", output_file: "", summary: "x" }); again("task_started", start);
     await new Promise((r) => (stopTask = r));
     task("task_updated", { patch: { status: "killed" } }); task("task_notification", { status: "stopped", output_file, summary: "Stopped by the user" }); say("task over");
+  } else if (text.startsWith("verify:browser ")) { // verify:browser [["open",{"url":"…"}],["read",{}]]
+    const server = "claudinho-browser";
+    const hello = await mcp(server, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "gia", version: "1" } }), { tools } = await mcp(server, "tools/list");
+    log({ kind: "tools", names: tools?.map((t) => t.name), instructions: hello?.instructions });
+    const call = async ([name, args]) => {
+      if (name === "mode") { out({ type: "system", subtype: "status", status: null, permissionMode: args.mode, ...base() }); log({ kind: "browser", tool: name, args, text: "", error: false, image: 0 }); return; } // Claude Code báo nó vừa đổi chế độ
+      if (args.ref?.startsWith("~")) args.ref = pageText.split("\n").find((l) => l.startsWith("[") && l.includes(args.ref.slice(1)))?.match(/^\[(\S+)\]/)[1] || "e0_0";
+      const id = "toolu_" + crypto.randomUUID();
+      out({ type: "assistant", message: { id: "msg_" + crypto.randomUUID(), type: "message", role: "assistant", model: "claude-gia", content: [{ type: "tool_use", id, name: `mcp__${server}__${name}`, input: args }], usage: { input_tokens: 1, output_tokens: 1 } }, ...base() });
+      const r = await mcp(server, "tools/call", { name, arguments: args }), t = (r?.content || []).filter((c) => c.type === "text").map((c) => c.text).join("\n"), img = r?.content?.find((c) => c.type === "image");
+      if (name === "read" && !r.isError) pageText = t;
+      if (img) fs.writeFileSync(process.env.VERIFY_LOG + ".png", Buffer.from(img.data, "base64"));
+      log({ kind: "browser", tool: name, args, text: t || JSON.stringify(r), error: !!r?.isError, image: img ? img.data.length : 0 });
+      out({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: !!r?.isError, content: t || "ok" }] }, ...base() });
+    };
+    for (const item of JSON.parse(text.slice(15))) await Promise.all((Array.isArray(item[0]) ? item : [item]).map(call)); // một mục là danh sách thì gọi cùng lúc
+    say("browsed");
   } else if (text.startsWith("verify:plan")) {
     const id = "toolu_" + crypto.randomUUID();
     out({ type: "assistant", message: { id: "msg_" + crypto.randomUUID(), type: "message", role: "assistant", model: "claude-gia", content: [{ type: "tool_use", id, name: "ExitPlanMode", input: { plan: '# Ship it\n\n- first <img src=x onerror="window.HACKED=1">', planFilePath: "/nowhere/plan.md" } }], usage: { input_tokens: 1, output_tokens: 1 } }, ...base() });

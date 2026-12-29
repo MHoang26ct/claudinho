@@ -1,18 +1,18 @@
-// The project's files for the Files window: list a folder, find by name, read
-// and save text. Paths come from the page relative to the project folder, and
+// The project's files for the Files tab: list a folder, find by name, read and
+// save text, and draw what is not text. Paths come from the page relative to the project folder, and
 // nothing outside that folder is read or written, not even through a link.
 import fs from "node:fs";
 import path from "node:path";
 import { git, temGit } from "./git.js";
+import { desenhaArquivo } from "./ver-arquivo.js";
 
 const MAX_TEXTO = 2 << 20, OCULTOS = new Set([".git", ".DS_Store"]);
-const IMAGEM = /\.(png|jpe?g|gif|webp|avif|svg|ico|bmp)$/i;
-const diz = (err) => ({ erro: err?.code === "ENOENT" ? "it isn't there any more." : String(err?.message || err) });
+const diz = (err) => ({ erro: err?.code === "ENOENT" ? "it isn't there any more." : String(err?.message || err), fora: err?.fora });
 
 // The real path of a file inside the project, or an error the person can read.
 async function dentro(raiz, rel) {
   const base = await fs.promises.realpath(raiz), real = await fs.promises.realpath(path.resolve(base, String(rel || ".")));
-  if (real !== base && !real.startsWith(base.endsWith(path.sep) ? base : base + path.sep)) throw new Error("it is outside the project folder.");
+  if (real !== base && !real.startsWith(base.endsWith(path.sep) ? base : base + path.sep)) throw Object.assign(new Error("it is outside the project folder."), { fora: true });
   return real;
 }
 
@@ -57,9 +57,9 @@ export async function buscaArquivos(raiz, termo, env) {
 export async function leTexto(real) {
   const st = await fs.promises.stat(real);
   if (!st.isFile()) throw new Error("it isn't a file.");
-  if (st.size > MAX_TEXTO) return { grande: st.size };
+  if (st.size > MAX_TEXTO) return { grande: st.size, quando: st.mtimeMs };
   const b = await fs.promises.readFile(real), texto = b.toString("utf8");
-  return b.includes(0) || !Buffer.from(texto, "utf8").equals(b) ? { binario: true } : { texto, quando: st.mtimeMs };
+  return b.includes(0) || !Buffer.from(texto, "utf8").equals(b) ? { binario: true, quando: st.mtimeMs } : { texto, quando: st.mtimeMs };
 }
 export async function salvaTexto(real, texto, quando) {
   if ((await fs.promises.stat(real)).mtimeMs !== quando) return { mudou: true, erro: "the file changed on disk." };
@@ -67,7 +67,10 @@ export async function salvaTexto(real, texto, quando) {
   return { quando: (await fs.promises.stat(real)).mtimeMs };
 }
 export async function leArquivo(raiz, rel) {
-  try { const real = await dentro(raiz, rel), r = await leTexto(real); return { ...r, caminho: real, imagem: IMAGEM.test(real) }; } catch (err) { return diz(err); }
+  try { const real = await dentro(raiz, rel); return { ...(await leTexto(real)), caminho: real, raiz: await fs.promises.realpath(raiz) }; } catch (err) { return diz(err); }
+}
+export async function veArquivo(raiz, rel) {
+  try { return await desenhaArquivo(await dentro(raiz, rel)); } catch (err) { return diz(err); }
 }
 export async function salvaArquivo(raiz, rel, texto, quando) {
   try { return await salvaTexto(await dentro(raiz, rel), texto, quando); } catch (err) { return diz(err); }

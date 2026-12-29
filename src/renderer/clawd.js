@@ -356,7 +356,7 @@ const DICAS = [
   "Tip: each dot on the left of a conversation is a message you sent. Hover to preview it, click to jump there.",
   "Tip: hover one of your messages and use the arrow to undo the file changes from there on.",
   "Tip: branch a conversation from any reply, the original stays intact.",
-  "Tip: ⌘ J opens the details, with the context and the connectors.",
+  "Tip: ⇧ ⌘ J opens the details, with the context and the connectors.",
   "Tip: right-click the wallpaper to open the quick menu.",
   "Tip: you can drag a conversation into a group in the sidebar.",
   "Tip: /compact sums up the conversation when the context starts to fill up.",

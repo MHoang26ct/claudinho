@@ -34,22 +34,23 @@ function mostraUso_() {
   const resta = c == null ? 4 : Math.ceil((1 - c) * 4);
   botaoUso.querySelector(".folego").innerHTML = Array.from({ length: 4 }, (_, k) => `<i class="${k < resta ? "on" : ""}"></i>`).join("");
   botaoUso.title = c == null ? "Plan usage" : `Plan usage: ${Math.round(c * 100)}% of the 5-hour session`;
-  if (janelinhas.has("uso")) desenhaJanelaUso();
+  desenhaGuiaUso();
 }
 
 const botaoUso = document.createElement("button");
 botaoUso.className = "icone uso-btn"; botaoUso.innerHTML = '<span class="folego"></span>';
-$("infoBtn").before(botaoUso);
-botaoUso.onclick = abreUso;
+$("som").before(botaoUso);
+botaoUso.onclick = () => abreGuia("uso");
 
-ABRE_JANELINHA.uso = () => abreUso();
+ABRE_GUIA.uso = () => abreUso();
 function abreUso() {
-  const j = janelinha("uso", "Plan usage", { largura: 440 });
+  const j = guia("uso");
   if (!j.corpo.querySelector(".academia")) {
     j.corpo.innerHTML = `<canvas class="academia"></canvas><div class="uso-info"></div>`;
     animaAcademia(j.corpo.querySelector(".academia"));
   }
-  desenhaJanelaUso();
+  j.corpo.querySelector(".academia")._anda();
+  desenhaGuiaUso();
   atualizaUso();
 }
 // "1h 32min" until an ISO time
@@ -61,8 +62,8 @@ function tempoAte(iso) {
 }
 // The session in large type with a live countdown, then the other windows as
 // compact rows. Redrawn every 30s while open, so the countdown keeps going.
-function desenhaJanelaUso() {
-  const j = janelinhas.get("uso"); if (!j) return;
+function desenhaGuiaUso() {
+  const j = guias.get("uso"); if (!j?.corpo.firstChild || !guiaVisivel("uso")) return;
   const caixa = j.corpo.querySelector(".uso-info"), d = usoDados;
   if (!d) { caixa.innerHTML = '<p class="jl-vazio">Reading your plan usage…</p>'; return; }
   if (!d.disponivel) { caixa.innerHTML = '<p class="jl-vazio">Plan usage isn’t available for this sign-in.</p>'; return; }
@@ -81,21 +82,21 @@ function desenhaJanelaUso() {
       <div class="uso-tiles">${tiles(p)}</div><small>${x.renova ? `renews in ${tempoAte(x.renova)} · ${quandoRenova(x.renova)}` : ""}</small></div>`;
   }).join("");
   caixa.innerHTML = `${topo}${linhas ? `<div class="uso-outras">${linhas}</div>` : ""}
-    <div class="uso-rodape"><span>Refreshes every minute. Pin this window to keep it here.</span><button class="btn" data-a="atualiza">Refresh</button></div>`;
+    <div class="uso-rodape"><span>Refreshes every minute.</span><button class="btn" data-a="atualiza">Refresh</button></div>`;
   caixa.querySelector('[data-a="atualiza"]').onclick = atualizaUso;
 }
-setInterval(() => { const j = janelinhas.get("uso"); if (j?.el.classList.contains("on")) { j.corpo.querySelector(".uso-info")?.classList.add("quieto"); desenhaJanelaUso(); } }, 30000);
+setInterval(() => { if (guiaVisivel("uso")) { guias.get("uso").corpo.querySelector(".uso-info")?.classList.add("quieto"); desenhaGuiaUso(); } }, 30000);
 
 // ---- the gym ---------------------------------------------------------------------------
 function animaAcademia(cv) {
   const W = 412, H = 176, dpr = Math.min(2, devicePixelRatio || 1), PW = 6, PH = 12;
   cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px";
   const ctx = cv.getContext("2d"), gotas = [], zs = [];
-  let fase = 0, ultimo = performance.now(), proxGota = 0;
+  let fase = 0, ultimo = performance.now(), proxGota = 0, andando = false;
   const quadro = (ms) => {
-    if (!cv.isConnected) return;
+    andando = cv.isConnected && guiaVisivel("uso");   // out of sight he rests; opening the tab wakes him
+    if (!andando) return;
     requestAnimationFrame(quadro);
-    if (!janelinhas.get("uso")?.el.classList.contains("on")) return;
     const dt = Math.min(0.05, (ms - ultimo) / 1000); ultimo = ms;
     const c = cansaco() ?? 0, dorme = c >= 1, t = ms / 1000;
     const cs = getComputedStyle(document.body), cor = cs.getPropertyValue("--accent").trim() || "#d77757", tinta = (k) => `color-mix(in srgb, ${cs.getPropertyValue("--ui")} ${k}%, transparent)`;
@@ -138,11 +139,11 @@ function animaAcademia(cv) {
     }
     ctx.globalAlpha = 1;
   };
-  requestAnimationFrame(quadro);
+  cv._anda = () => { if (!andando) { andando = true; ultimo = performance.now(); requestAnimationFrame(quadro); } };
 }
 
-setInterval(() => { if (janelinhas.has("uso") && janelinhas.get("uso").el.classList.contains("on")) atualizaUso(); }, 60000);
+setInterval(() => { if (guiaVisivel("uso")) atualizaUso(); }, 60000);
 setInterval(atualizaUso, 5 * 60000);
 vivo.aoEvento((ev) => { if (ev.tipo === "parado") setTimeout(atualizaUso, 1500); if (ev.tipo === "limite" && ev.info?.status === "rejected") { usoDados ??= { disponivel: true, janelas: [] }; atualizaUso(); } });
 setTimeout(atualizaUso, 2500);
-ACOES_RADIAL.splice(5, 0, ["Usage", svg('<rect x="3" y="7" width="4" height="10" rx="1"/><rect x="10" y="7" width="4" height="10" rx="1"/><rect x="17" y="7" width="4" height="10" rx="1"/>'), () => abreUso()]);
+ACOES_RADIAL.splice(5, 0, ["Usage", svg('<rect x="3" y="7" width="4" height="10" rx="1"/><rect x="10" y="7" width="4" height="10" rx="1"/><rect x="17" y="7" width="4" height="10" rx="1"/>'), () => abreGuia("uso")]);

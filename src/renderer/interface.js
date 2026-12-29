@@ -1,30 +1,7 @@
-// Touches that give the app its own feel: an activity rail in the top bar
-// (one tile per tool Claude used in this conversation), a dithered mosaic
-// wipe when switching conversations, tool titles that decode themselves from
-// ASCII glyphs, the composer telling when it holds a command, and the 3×3
-// mark breathing while Claude works.
-
-// ---- activity rail ----------------------------------------------------------------------
-// Tiles coloured by kind of tool; hover names it, click jumps to its card.
-const trilho = document.createElement("div");
-trilho.className = "trilho"; trilho.setAttribute("aria-label", "Conversation activity");
-$("titulo").after(trilho);
-const tipoFerr = (nome) => /^(Read|Glob|Grep|NotebookRead|LS)$/.test(nome) ? "ler" : /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(nome) ? "editar" : /^(Bash|PowerShell)$/.test(nome) ? "rodar"
-  : /^Web/.test(nome) ? "web" : nome.startsWith("mcp__claudinho__") ? "tema" : /^(Task|Agent)$/.test(nome) ? "agente" : "outro";
-let timerTrilho = null;
-function desenhaTrilho() {
-  const cards = [...col.querySelectorAll(".ferr")].slice(-60);
-  trilho.innerHTML = "";
-  for (const c of cards) {
-    const nome = c.querySelector("summary b")?.dataset.nome || "", t = document.createElement("button");
-    t.className = "tile " + tipoFerr(nome) + (c.querySelector(".estado.rodando") ? " vivo" : "") + (c.querySelector(".estado.erro") ? " falhou" : "");
-    t.title = `${c.querySelector("summary b")?.textContent || nome} ${c.querySelector("summary span")?.textContent || ""}`.trim();
-    t.onclick = () => { c.scrollIntoView({ behavior: "smooth", block: "center" }); c.classList.remove("piscando"); void c.offsetWidth; c.classList.add("piscando"); };
-    trilho.append(t);
-  }
-  trilho.classList.toggle("on", cards.length > 0);
-}
-new MutationObserver(() => { clearTimeout(timerTrilho); timerTrilho = setTimeout(desenhaTrilho, 80); }).observe(col, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+// Touches that give the app its own feel: a dithered mosaic wipe when
+// switching conversations, tool titles that decode themselves from ASCII
+// glyphs, the composer telling when it holds a command, and the 3×3 mark
+// breathing while Claude works.
 
 // ---- decoding tool titles -------------------------------------------------------------------
 const GLIFOS = "·✻✽✶✳✢░▒▓#%&*+=";
@@ -39,11 +16,6 @@ function decifra(el, ms = 380) {
   };
   passo();
 }
-vivo.aoEvento((ev) => {
-  if (ev.tipo !== "ferramenta") return;
-  const b = [...col.querySelectorAll(".ferr summary b")].pop();
-  if (b) b.dataset.nome = ev.nome;
-});
 
 // ---- dithered wipe between conversations -------------------------------------------------
 // The conversation area dissolves into mosaic tiles in a Bayer order and the

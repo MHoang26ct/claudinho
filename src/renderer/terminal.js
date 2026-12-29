@@ -1,5 +1,5 @@
-// The Terminal window: the person's own shell in the project folder, in tabs.
-// Closing the window leaves the shells running; closing a tab ends its shell.
+// The Terminal tab: the person's own shells in the project folder, each with a
+// tab inside it. Closing Terminal leaves them running; closing one ends it.
 
 const terms = new Map();   // id -> { id, el, x, fit, nome, saiu }
 let termAtual = null, termN = 0, termCaixa = null;
@@ -11,9 +11,9 @@ const coresTerm = () => CORES_TERM[document.body.classList.contains("light") ? "
 new MutationObserver(() => { const c = coresTerm(); for (const t of terms.values()) if (t.x.options.theme !== c) t.x.options.theme = c; }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 const abreLinkTerm = (_e, uri) => { if (/^https?:/i.test(uri)) ehLocal(uri) ? abreWeb(uri) : vivo.link(uri); };
 
-ABRE_JANELINHA.terminal = () => abreTerminal(false);   // pinned, it comes back without taking the cursor
+ABRE_GUIA.terminal = (foca) => abreTerminal(foca);
 function abreTerminal(foca = true) {
-  const j = janelinha("terminal", "Terminal", { largura: 700, altura: 360 });
+  const j = guia("terminal");
   if (!j.corpo.querySelector(".term-caixa")) {
     j.corpo.innerHTML = '<div class="term-abas" role="tablist"></div><div class="term-caixa"></div>';
     termCaixa = j.corpo.querySelector(".term-caixa");
@@ -52,9 +52,9 @@ function mostraTerm(id, foca = true) {
   for (const o of terms.values()) o.el.hidden = o !== t;
   cabeTerm(); desenhaTerms(); if (foca) t.x.focus();
 }
-function cabeTerm() { const t = terms.get(termAtual); if (t && termCaixa?.isConnected && termCaixa.offsetWidth > 60 && termCaixa.offsetHeight > 30) t.fit.fit(); }
+function cabeTerm() { const t = terms.get(termAtual); if (t && guiaVisivel("terminal") && termCaixa?.isConnected && termCaixa.offsetWidth > 60 && termCaixa.offsetHeight > 30) t.fit.fit(); }
 function desenhaTerms() {
-  const el = janelinhas.get("terminal")?.corpo.querySelector(".term-abas"); if (!el) return;
+  const el = guias.get("terminal")?.corpo.querySelector(".term-abas"); if (!el) return;
   el.innerHTML = [...terms.values()].map((t) => `<span class="term-aba${t.id === termAtual ? " on" : ""}"><button data-term="${t.id}" role="tab" aria-selected="${t.id === termAtual}" title="${esc(t.nome)}">${esc(t.nome)}</button><button class="icone" data-fecha="${t.id}" title="End this shell">${ICONE.erro}</button></span>`).join("")
     + `<button class="icone" data-a="novo" title="New shell">${svg('<path d="M12 5v14M5 12h14"/>')}</button><button class="btn" data-a="manda" title="Adds the selected text, or what is on screen, to your message">Add to message</button>`;
 }
@@ -69,7 +69,7 @@ function tiraTerm(id) {
   const t = terms.get(id); if (!t) return;
   const ids = [...terms.keys()], i = ids.indexOf(id), foca = !!document.activeElement?.closest('[data-id="terminal"]');   // asked before its element goes away
   terms.delete(id); t.x.dispose(); t.el.remove();
-  if (!terms.size) { termAtual = null; termN = 0; janelinhas.get("terminal")?.fecha(); return; }
+  if (!terms.size) { termAtual = null; termN = 0; fechaGuia("terminal", foca); return; }
   if (termAtual === id) mostraTerm(ids[i + 1] || ids[i - 1], foca); else desenhaTerms();
 }
 function mandaTerm() {
@@ -91,4 +91,6 @@ vivo.aoTerminal(({ id, dados, fim }) => {
   // a shell that ended well closes its tab; after an error it stays, to be read
   if (fim === 0) tiraTerm(id); else if (fim != null) { t.saiu = true; t.x.write(`\r\n\x1b[2m[The shell ended with code ${fim}]\x1b[0m\r\n`); }
 });
-addEventListener("keydown", (e) => { if (e.ctrlKey && !e.metaKey && e.code === "Backquote") { e.preventDefault(); e.stopPropagation(); const j = janelinhas.get("terminal"); if (j?.el.matches(":focus-within")) { j.fecha(); entrada.focus(); } else abreTerminal(); } }, true);
+addEventListener("keydown", (e) => { if (e.ctrlKey && !e.metaKey && e.code === "Backquote") { e.preventDefault(); e.stopPropagation(); alternaTerminal(); } }, true);
+// ⌘J and ⌃`: to the terminal, and from it back to the conversation
+function alternaTerminal() { if (guiaVisivel("terminal") && lateral.contains(document.activeElement)) { fechaLateral(); entrada.focus(); } else abreTerminal(); }

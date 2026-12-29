@@ -32,7 +32,7 @@ const ICONE = {
   duplicar: svg('<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>'),
 };
 const horaAgora = () => new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-const iconeDa = (nome) => (nome === "Bash" ? ICONE.terminal : /^(Read|NotebookRead)$/.test(nome) ? ICONE.arquivo : /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(nome) ? ICONE.editar
+const iconeDa = (nome) => (nome.startsWith("mcp__claudinho-browser__") ? svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5s1.2-6.1 3.8-8.5z"/>') : nome === "Bash" ? ICONE.terminal : /^(Read|NotebookRead)$/.test(nome) ? ICONE.arquivo : /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(nome) ? ICONE.editar
   : /^(Glob|Grep|ToolSearch)$/.test(nome) ? ICONE.busca : /^Web/.test(nome) ? ICONE.web : nome.startsWith("mcp__claudinho__") ? ICONE.tema : ICONE.ferramenta);
 
 // Markdown: raw HTML in Claude's text is shown as text, never run.
@@ -155,17 +155,19 @@ function resumo(nome, e = {}) {
   if (nome === "WebFetch") return e.url;
   if (nome === "WebSearch") return e.query;
   if (nome === "Workflow") return e.name || e.script?.match(/\bname:\s*["'`]([^"'`]+)/)?.[1] || "";
+  if (nome.startsWith("mcp__claudinho-browser__")) return e.element || e.url || e.go || e.to || (e.key && [...(e.modifiers || []), e.key].join(" ")) || e.wait_for || "";
   if (nome === "mcp__claudinho__buscar_fundo") return [e.busca, e.categoria].filter(Boolean).join(" · ");
   if (/fundo$/.test(nome)) return PECAS.get(e.peca)?.nome || e.peca;
   if (nome.startsWith("mcp__claudinho__")) return nomeTema(e.tema);
   return Object.values(e).find((x) => typeof x === "string") || "";
 }
 const ROTULO = { Bash: "Command", Read: "Read", Write: "Created", Edit: "Edited", MultiEdit: "Edited", Glob: "Searched files", Grep: "Searched", WebFetch: "Opened page", WebSearch: "Searched the web", ToolSearch: "Looked up a tool", TodoWrite: "To-do list", Task: "Subagent", mcp__claudinho__sugerir_tema: "Suggested theme", mcp__claudinho__aplicar_tema: "Applied theme",
-  mcp__claudinho__buscar_fundo: "Searched backgrounds", mcp__claudinho__sugerir_fundo: "Suggested background", mcp__claudinho__aplicar_fundo: "Applied background" };
+  mcp__claudinho__buscar_fundo: "Searched backgrounds", mcp__claudinho__sugerir_fundo: "Suggested background", mcp__claudinho__aplicar_fundo: "Applied background",
+  "mcp__claudinho-browser__open": "Browser: open", "mcp__claudinho-browser__read": "Browser: read", "mcp__claudinho-browser__click": "Browser: click", "mcp__claudinho-browser__type": "Browser: type", "mcp__claudinho-browser__key": "Browser: press", "mcp__claudinho-browser__scroll": "Browser: scroll", "mcp__claudinho-browser__screenshot": "Browser: picture", "mcp__claudinho-browser__console": "Browser: console", web_site: "Browser" };
 const rotulo = (n) => ROTULO[n] || n.replace(/^mcp__([^_]+)__/, "$1 · ");
 // What a permission card asks for: it completes "Claude wants to …".
 const PEDIDO = { Bash: "run a command", Read: "read a file", Write: "create a file", Edit: "edit a file", MultiEdit: "edit a file", NotebookEdit: "edit a notebook", Glob: "search for files", Grep: "search in files", WebFetch: "open a page", WebSearch: "search the web", Task: "start a subagent", Workflow: "run a workflow with several agents" };
-const pedido = (n) => PEDIDO[n] || `use ${rotulo(n)}`;
+const pedido = (n, e) => (n === "web_site" ? `use ${e.site} in the Browser` : PEDIDO[n] || `use ${rotulo(n)}`);
 
 function ferramenta(id, nome, e, fim = null) {
   fechaSegmento(); tiraPensando();
@@ -189,11 +191,11 @@ function permissao(ev) {
   const el = bloco("perm");
   el.dataset.id = ev.id;
   const diff = diffDe(ev.ferramenta, ev.entrada);
-  el.innerHTML = `<div class="t">${ICONE.escudo}<span>Claude wants to <b>${esc(pedido(ev.ferramenta))}</b></span>${diff ? diff.contagem : ""}</div>${ev.motivo ? `<div class="aviso">${esc(ev.motivo)}</div>` : ""}${diff ? `<div class="caminho">${esc(ev.entrada.file_path || "")}</div>` + diff.html : `<pre>${esc(JSON.stringify(ev.entrada, null, 2))}</pre>`}`;
+  el.innerHTML = `<div class="t">${ICONE.escudo}<span>Claude wants to <b>${esc(pedido(ev.ferramenta, ev.entrada))}</b></span>${diff ? diff.contagem : ""}</div>${ev.motivo ? `<div class="aviso">${esc(ev.motivo)}</div>` : ""}${diff ? `<div class="caminho">${esc(ev.entrada.file_path || "")}</div>` + diff.html : `<pre>${esc(ev.ferramenta === "web_site" ? ev.entrada.url : JSON.stringify(ev.entrada, null, 2))}</pre>`}`;
   const linha = document.createElement("div"); linha.className = "b";
   const botao = (rot, dec, cls) => {
     const b = document.createElement("button"); b.textContent = rot; b.className = "btn" + (cls ? " " + cls : "");
-    b.onclick = () => { vivo.permissao(ev.id, dec); el.className = "resolvido"; el.innerHTML = `${dec === "negar" ? ICONE.erro : ICONE.ok}<span>${dec === "negar" ? "Denied" : "Allowed"} · ${esc(rotulo(ev.ferramenta))}</span>`; mostraPensando(); };
+    b.onclick = () => { vivo.permissao(ev.id, dec); el.className = "resolvido"; el.innerHTML = `${dec === "negar" ? ICONE.erro : ICONE.ok}<span>${dec === "negar" ? "Denied" : "Allowed"} · ${esc(rotulo(ev.ferramenta))}${ev.ferramenta === "web_site" ? ` · ${esc(ev.entrada.site)}` : ""}</span>`; mostraPensando(); };
     linha.append(b);
   };
   botao("Allow", "sim", "forte");
@@ -212,7 +214,7 @@ vivo.aoEvento((ev) => {
     case "marca": { const el = segmento || [...col.querySelectorAll(".msg.claude:not([data-uuid])")].pop(); if (el) el.dataset.uuid = ev.uuid; break; }
     case "uso": mostraUso(ev); break;
     case "ferramenta_fim": ferramentaFim(ev.id, ev.erro, ev.saida); break;
-    case "permissao": permissao(ev); window.somEvento?.("permissao"); avisaSistema("Claude needs your approval", `It wants to ${pedido(ev.ferramenta)}.`); break;
+    case "permissao": permissao(ev); window.somEvento?.("permissao"); avisaSistema("Claude needs your approval", `It wants to ${pedido(ev.ferramenta, ev.entrada)}.`); break;
     case "permissao_fim": document.querySelector(`.perm[data-id="${ev.id}"], .pergunta[data-id="${ev.id}"]`)?.remove(); break;
     case "apagada": if (sessaoAtual === ev.id) { novaConversa(); nota("This conversation was deleted in another window."); } break;
     case "config": $("modo").value = ev.modo || "default"; poeModelo(ev.model || ""); $("esforco").value = ev.esforco || ""; ultracode = !!ev.ultracode; atualizaEscolhas(); break;
@@ -343,7 +345,7 @@ const ACOES_LOCAIS = {
   plan: (tarefa) => { $("modo").value = "plan"; $("modo").dispatchEvent(new Event("change")); if (tarefa) { entrada.value = tarefa; envia(); } else nota(rodando ? "Plan mode starts with your next message. What Claude is doing now goes on as before." : "Plan mode: Claude only reads and plans until you approve."); },
   copy: (n) => { const b = [...col.querySelectorAll('.acoes [data-a="copiar"]')].at(-(parseInt(n, 10) || 1)); if (!b) { nota("There is no reply to copy yet."); return; } b.click(); nota("Copied."); },
   desktop: () => { if (sessaoAtual) abreNoClaude(conversaAtual()); else nota("Send a message first."); },
-  tasks: () => mostraSecao("tarefas"),
+  tasks: () => { abreTarefas(); focaGuia("tarefas"); },
   memory: () => mostraSecao("memoria"),
   status: () => mostraSecao("ambiente"),
   files: () => abreArquivos(),
@@ -888,7 +890,7 @@ function animaClawdEsf(pop) {
 const atualizaEscolhas = () => escolhas.forEach((f) => f());
 addEventListener("pointerdown", (e) => { if (popAberto && !e.target.closest(".escolha")) fechaEscolhas(); });
 $("temasBtn").onclick = () => (picker.classList.contains("open") ? fechaPicker() : abrePicker());
-const recolhe = (v) => { document.body.classList.toggle("recolhido", v); try { localStorage.setItem("recolhido", v ? "1" : ""); } catch {} };
+const recolhe = (v) => { document.body.classList.toggle("recolhido", v); try { localStorage.setItem("recolhido", v ? "1" : ""); } catch {} dispatchEvent(new CustomEvent("lado", { detail: v })); };
 $("recolher").onclick = () => recolhe(true);
 $("expandir").onclick = () => recolhe(false);
 addEventListener("keydown", (e) => {
@@ -1363,7 +1365,7 @@ function avisaSistema(titulo, corpo) {
 // ---- shortcuts ---------------------------------------------------------------------------
 function abreAtalhos() {
   const A = [["Enter", "Send (joins the queue while Claude is working)"], ["⇧ Enter", "New line"], ["/", "App and Claude Code commands"], ["⌘ N", "New conversation"], ["⇧ ⌘ N", "New window"], ["⌘ K", "Search conversations"],
-    ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide details"], ["⌘ ;", "Ask a side question"], ["⇧ ⌘ E", "Project files"], ["⌃ `", "Terminal"], ["⇧ ⌘ P", "Browser"], ["⌥ ↑ / ↓", "Jump between your messages"], ["⌘ V", "Paste an image as an attachment"], ["Esc", "Close menus and panels"], ["⌘ /", "This list"], ["⇧ ⌘ Space", "Show Claudinho from anywhere"]];
+    ["⌘ B", "Show or hide the sidebar"], ["⌥ ⌘ B", "Show or hide the side panel"], ["⇧ ⌘ J", "Show or hide details"], ["⌘ J", "Terminal, and back (also ⌃ `)"], ["⇧ ⌘ F", "Project files"], ["⇧ ⌘ D", "Changes"], ["⇧ ⌘ P", "Browser"], ["⌘ ;", "Side chat"], ["⌘ W", "Close the tab in use, or the window"], ["⌥ ↑ / ↓", "Jump between your messages"], ["⌘ V", "Paste an image as an attachment"], ["Esc", "Close menus and panels"], ["⌘ /", "This list"], ["⇧ ⌘ Space", "Show Claudinho from anywhere"]];
   creditosCaixa.innerHTML = `<div class="cred-topo"><span class="marca"><b>Shortcuts</b></span><button class="icone" id="fechaCreditos" title="Close (Esc)">${ICONE.erro}</button></div>
     <section class="atalhos">${A.map(([k, d]) => `<div><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`).join("")}</section>`;
   creditosCaixa.querySelector("#fechaCreditos").onclick = fechaCreditos;
@@ -1372,7 +1374,7 @@ function abreAtalhos() {
 $("atalhosBtn").onclick = abreAtalhos;
 
 // ---- start ----------------------------------------------------------------------
-(async () => {
+const iniciou = (async () => {
   try { if (localStorage.getItem("recolhido")) document.body.classList.add("recolhido"); } catch {}
   telaInicial();
   const e = await vivo.estado();

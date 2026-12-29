@@ -1,8 +1,8 @@
-// The project's files, in a window: a tree, a search by name, and the file to
-// read or edit. The editor is also the one the Memory section opens.
+// The project's files: a tab with the tree and a search by name, and a tab for
+// each file opened. The editor is also the one the Memory section opens.
 
 // Drafts not saved yet, by full path, with the version each one started from.
-// They last until the app quits, also with the window closed.
+// They last until the app quits, also with the tab closed.
 const rascunhos = new Map();
 const erroDe = (e) => ({ erro: String(e?.message || e) });
 // A text field only holds LF. Back in the file each line keeps the ending it had, and
@@ -40,9 +40,9 @@ function montaEditor(el, { caminho, r, rodape = "", ler, salvar, aoMudar }) {
     if (tinha !== rascunhos.has(caminho)) aoMudar?.();
   };
   const poe = (t) => { const { scrollTop, selectionStart } = campo; campo.value = t; campo.setSelectionRange(selectionStart, selectionStart); campo.scrollTop = scrollTop; };
-  // the file may change under the window, mostly by Claude: with nothing typed the new version shows, with a draft it is only announced
-  const confere = async () => {
-    const n = await ler().catch(erroDe);
+  // the file may change while it is open here, mostly by Claude: with nothing typed the new version shows, with a draft it is only announced
+  const confere = async (lido) => {
+    const n = lido || (await ler().catch(erroDe));
     if (n.texto == null || n.quando === quando || !campo.isConnected) return;
     const limpo = campo.value === noDisco;
     cru = n.texto; quando = n.quando; noDisco = soLF(cru);
@@ -70,13 +70,14 @@ function montaEditor(el, { caminho, r, rodape = "", ler, salvar, aoMudar }) {
 }
 
 const arqAbertas = new Set([""]), arqPastas = new Map();   // folders open in the tree, and what each one holds
-let arqAtual = null, arqBusca = "", arqAchados = null, arqPedido = 0;
-ABRE_JANELINHA.arquivos = () => abreArquivos(false);   // pinned, it comes back without taking the cursor
-const janelaArq = () => { const j = janelinhas.get("arquivos"); return j?.el.classList.contains("on") ? j : null; };
+const arqReal = new Map();   // path in the tree -> full path on disk, for the files opened
+let arqBusca = "", arqAchados = null, arqPedido = 0;
+ABRE_GUIA.arquivos = (foca) => abreArquivos(foca);
+const guiaArq = () => { const j = guias.get("arquivos"); return j?.corpo.firstChild ? j : null; };   // only once it has been opened
 function abreArquivos(foca = true) {
-  const j = janelinha("arquivos", "Files", { largura: 760, altura: 520 });
-  if (!j.corpo.querySelector(".arq-lado")) {
-    j.corpo.innerHTML = '<div class="arq-lado"><input placeholder="Find a file by name" aria-label="Find a file by name" spellcheck="false" /><div class="arq-arvore"></div></div><div class="arq-ver"></div>';
+  const j = guia("arquivos");
+  if (!j.corpo.firstChild) {
+    j.corpo.innerHTML = '<input placeholder="Find a file by name" aria-label="Find a file by name" spellcheck="false" /><div class="arq-arvore"></div>';
     const busca = j.corpo.querySelector("input");
     busca.value = arqBusca;
     busca.oninput = () => { arqBusca = busca.value.trim(); clearTimeout(busca.t); busca.t = setTimeout(buscaArq, 150); };
@@ -87,25 +88,23 @@ function abreArquivos(foca = true) {
       const d = b.dataset.dir;
       if (arqAbertas.delete(d)) desenhaArvore(); else { arqAbertas.add(d); lePasta(d).then(desenhaArvore); }
     };
-    if (arqAtual) abreArq(arqAtual); else semArquivo();
   }
   releArquivos(); if (foca) j.corpo.querySelector("input").focus();
 }
-const semArquivo = () => { const v = janelaArq()?.corpo.querySelector(".arq-ver"); if (v) { v.className = "arq-ver"; v.innerHTML = '<p class="jl-vazio">Choose a file to read or edit it.</p>'; v._confere = null; } };
 async function lePasta(d) { const pasta = $("pasta").title, r = await vivo.pastaLista(d).catch(erroDe); if (pasta === $("pasta").title) arqPastas.set(d, r); }
 async function buscaArq() {
   const n = ++arqPedido, achados = arqBusca ? await vivo.arquivoBusca(arqBusca).catch(() => []) : null;
   if (n === arqPedido) { arqAchados = achados; desenhaArvore(); }
 }
 async function releArquivos() {
-  if (!janelaArq()) return;
+  if (!guiaVisivel("arquivos")) return;   // read again when it comes to the front
   await Promise.all([...arqAbertas].map(lePasta)); if (arqBusca) await buscaArq();
-  desenhaArvore(); janelaArq()?.corpo.querySelector(".arq-ver")._confere?.();
+  desenhaArvore();
 }
 function desenhaArvore() {
-  const el = janelaArq()?.corpo.querySelector(".arq-arvore"); if (!el) return;
+  const el = guiaArq()?.corpo.querySelector(".arq-arvore"); if (!el) return;
   const raiz = $("pasta").title.replace(/\/$/, ""), seta = svg('<path d="m10 8 4 4-4 4"/>');
-  const linha = (c, nome, n, extra = "") => `<button data-arq="${esc(c)}" style="--n:${n}" class="${[c === arqAtual && "on", rascunhos.has(arqReal.get(c) || raiz + "/" + c) && "rasc"].filter(Boolean).join(" ")}" title="${esc(c)}">${ICONE.arquivo}<span>${esc(nome)}</span>${extra}</button>`;
+  const linha = (c, nome, n, extra = "") => { const real = arqReal.get(c) || raiz + "/" + c; return `<button data-arq="${esc(c)}" style="--n:${n}" class="${[guias.has("arq:" + real) && "on", rascunhos.has(real) && "rasc"].filter(Boolean).join(" ")}" title="${esc(c)}">${ICONE.arquivo}<span>${esc(nome)}</span>${extra}</button>`; };
   const pasta = (d, n) => {
     const r = arqPastas.get(d); if (!r) return "";
     if (r.erro) return `<p class="jl-vazio">Couldn’t read this folder: ${esc(r.erro)}</p>`;
@@ -117,22 +116,97 @@ function desenhaArvore() {
   el.innerHTML = arqAchados ? arqAchados.map((c) => linha(c, c.split("/").pop(), 0, `<small>${esc(c.split("/").slice(0, -1).join("/"))}</small>`)).join("") || '<p class="jl-vazio">No file with that name.</p>' : pasta("", 0);
   el.scrollTop = scrollTop;
 }
-const arqReal = new Map();   // path in the tree -> full path on disk, for the files opened
-async function abreArq(rel) {
-  arqAtual = rel; desenhaArvore();
-  const r = await vivo.arquivoLer(rel).catch(erroDe), v = janelaArq()?.corpo.querySelector(".arq-ver");
-  if (arqAtual !== rel || !v) return;
-  v.className = "arq-ver"; v._confere = null;
-  if (r.caminho) arqReal.set(rel, r.caminho);
-  // saved by its full path: if the project changes meanwhile, the main process refuses it
-  if (r.texto != null) { montaEditor(v, { caminho: r.caminho, r, ler: () => vivo.arquivoLer(r.caminho), salvar: (t, q) => vivo.arquivoSalvar(r.caminho, t, q), aoMudar: desenhaArvore }); return; }
-  const motivo = r.erro ? `Couldn’t open it: ${r.erro}` : r.grande ? `This file is too large to show here (${(r.grande / 1048576).toFixed(1)} MB).` : r.imagem ? "" : "This file isn’t text.";
-  v.innerHTML = `${r.imagem && !r.erro ? `<img src="${esc(urlArquivo(r.caminho))}" alt="${esc(rel)}" />` : `<p class="jl-vazio">${esc(motivo)}</p>`}${r.caminho ? '<div class="dif-base"><span></span><button class="btn" data-a="abre">Open</button><button class="btn" data-a="mostra">Show in Finder</button></div>' : ""}`;
-  v.querySelector('[data-a="abre"]')?.addEventListener("click", () => vivo.abrirArquivo(r.caminho));
-  v.querySelector('[data-a="mostra"]')?.addEventListener("click", () => vivo.abrirArquivo(r.caminho, true));
+
+// ---- one tab for each file ----------------------------------------------------------------
+// Its id is "arq:" and the full path on disk, so a file never has two.
+let arqPasta = null;   // the folder the tabs belong to; null until the ones of last time are back
+const caminhosArq = () => [...guias.keys()].filter((id) => id.startsWith("arq:")).map((id) => id.slice(4));
+const fechouArq = (g) => { g.corpo.querySelectorAll("video, audio").forEach((m) => m.pause()); marcaArqs(); };   // out of the page they would go on playing
+const opcoesArq = (caminho) => ({ titulo: caminho.split("/").pop(), temporaria: true, aoFechar: fechouArq });
+ABRE_GUIA["arq:"] = (_foca, id) => { const j = guia(id, opcoesArq(id.slice(4))); if (!j.corpo._feito) montaArq(j); };
+// Opens a file of the project, by its path in it or the full one. `foraAbre`: one outside the project opens in its own app.
+async function abreArq(rel, foraAbre = false) {
+  const pasta = arqPasta, n = ++abreArq.vez, r = await vivo.arquivoLer(rel).catch(erroDe);
+  if (pasta !== arqPasta || n !== abreArq.vez) return;   // the project changed meanwhile, or another file was asked for
+  if (!r.caminho) { if (r.fora && foraAbre) vivo.abrirArquivo(rel); else nota(`Couldn’t open ${rel.split("/").pop()}: ${r.erro}`, true); return; }
+  arqReal.set(rel, r.caminho);
+  const id = "arq:" + r.caminho, j = guia(id, opcoesArq(r.caminho));
+  if (!j.corpo._feito) montaArq(j, r);
+  marcaArqs(); focaGuia(id);
 }
-// another project: the tree starts again, and a file of the old one is not left open to be saved
-addEventListener("pasta", () => { arqAbertas.clear(); arqAbertas.add(""); arqPastas.clear(); arqReal.clear(); arqAtual = arqAchados = null; arqBusca = ""; const j = janelaArq(); if (j) { j.corpo.querySelector("input").value = ""; semArquivo(); releArquivos(); } });
-vivo.aoEvento((ev) => { if (ev.tipo === "ferramenta_fim" || ev.tipo === "parado") { clearTimeout(releArquivos.t); releArquivos.t = setTimeout(() => { releArquivos(); janelinhas.forEach((j) => j.corpo._confere?.()); }, 500); } });
-addEventListener("focus", () => { releArquivos(); janelinhas.forEach((j) => j.corpo._confere?.()); });
-addEventListener("keydown", (e) => { if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "e") { e.preventDefault(); abreArquivos(); } });
+abreArq.vez = 0;
+// Names that repeat get as much of the folder as tells them apart; a dot marks a draft.
+function marcaArqs() {
+  const l = caminhosArq(), fim = (c, n) => c.split("/").slice(-n).join("/");
+  for (const c of l) {
+    const { aba } = guias.get("arq:" + c), b = aba.firstChild;
+    let n = 1; while (l.some((o) => o !== c && fim(o, n) === fim(c, n))) n++;
+    b.title = c; b.lastElementChild.textContent = fim(c, n); aba.classList.toggle("rasc", rascunhos.has(c));
+  }
+  desenhaArvore();
+}
+const soVer = (caminho, texto) => /\.(rtf|pdf)$/i.test(caminho) || RTF_VER.test(texto) && /\.do[ct]$/i.test(caminho);   // text inside, but not for a person to edit
+async function montaArq(j, r) {
+  const caminho = j.id.slice(4), c = j.corpo;
+  r ??= await vivo.arquivoLer(caminho).catch(erroDe);
+  if (guias.get(j.id) !== j || c._feito) return;
+  if (!r.caminho) { c.innerHTML = `<p class="jl-vazio">Couldn’t open it: ${esc(r.erro)}</p>`; return; }   // tried again when the tab comes back to the front
+  c._feito = true;
+  c.innerHTML = `<div class="arq-cab"><small title="${esc(caminho)}">${esc(caminho.slice(r.raiz.length + 1))}</small><div class="mud-modos" role="group" aria-label="How to show the file"><button data-modo="ver">Preview</button><button data-modo="edita">Edit</button></div></div>
+    <div class="arq-edita" hidden></div><div class="arq-visao" hidden><p class="mem-aviso ver-aviso" hidden></p><div class="mud-modos ver-folhas" role="group" aria-label="Sheets" hidden></div><div class="ver-tela" tabindex="-1"></div>
+    <div class="dif-base"><span></span><button class="btn" data-a="anexa">Attach</button><button class="btn" data-a="mostra">Show in Finder</button><button class="btn" data-a="abre">Open</button></div></div>`;
+  const edita = c.querySelector(".arq-edita"), visao = c.querySelector(".arq-visao"), tela = c.querySelector(".ver-tela"), acao = (a, faz) => (visao.querySelector(`[data-a="${a}"]`).onclick = faz);
+  const editavel = () => r.texto != null && !soVer(caminho, r.texto), tipo = () => tipoVer(caminho, r);
+  let modo = editavel() && (!tipo() || rascunhos.has(caminho)) ? "edita" : "ver", desenhado = null, vez = 0, lendo = 0;
+  const desenha = () => {
+    const t = tipo(), texto = r.texto == null ? null : rascunhos.get(caminho)?.texto ?? r.texto, chave = `${t} ${texto ?? r.quando}`;
+    if (chave === desenhado) return;
+    desenhado = chave; const n = ++vez;
+    desenhaVer(visao, { tipo: t, r, texto, caminho, raiz: r.raiz }, () => n === vez && guias.get(j.id) === j);
+  };
+  const mostra = () => {
+    if (editavel() && !tipo()) modo = "edita";   // it may have become text since it was opened
+    c.querySelector(".arq-cab .mud-modos").hidden = !(editavel() && tipo());
+    c.querySelectorAll("[data-modo]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.modo === modo));
+    edita.hidden = modo !== "edita"; visao.hidden = modo !== "ver";
+    // saved by its full path: if the project changes meanwhile, the main process refuses it
+    if (modo === "ver") desenha(); else if (!edita.firstChild) montaEditor(edita, { caminho, r, ler: () => vivo.arquivoLer(caminho), salvar: (t, q) => vivo.arquivoSalvar(caminho, t, q), aoMudar: marcaArqs });
+  };
+  c._confere = async () => {
+    const n = ++lendo, novo = await vivo.arquivoLer(caminho).catch(erroDe);
+    if (n !== lendo || guias.get(j.id) !== j) return;
+    if (novo.caminho) { r = novo; edita._confere?.(novo); }
+    mostra();
+  };
+  c.querySelectorAll("[data-modo]").forEach((b) => (b.onclick = () => { modo = b.dataset.modo; if (modo === "ver") c._confere(); else mostra(); }));   // what was just saved is read again
+  acao("anexa", () => { anexaCaminho(caminho); desenhaAnexos(); entrada.focus(); });
+  acao("mostra", () => vivo.abrirArquivo(caminho, true));
+  acao("abre", () => vivo.abrirArquivo(caminho));
+  mostra();
+  if (document.activeElement === c) tela.focus({ preventScroll: true });
+}
+// The files open in each project come back with it, also after a restart.
+function guardaArqs() {
+  if (arqPasta == null) return;
+  const t = le("arquivosAbertos", {}), l = caminhosArq(); delete t[arqPasta];
+  if (l.length) t[arqPasta] = l;
+  guarda("arquivosAbertos", Object.fromEntries(Object.entries(t).slice(-20)));
+}
+function voltaArqs() {
+  arqPasta = $("pasta").title;
+  for (const c of le("arquivosAbertos", {})[arqPasta] || []) if (!guias.has("arq:" + c)) criaGuia("arq:" + c, opcoesArq(c)).aoFechar = fechouArq;
+  marcaArqs();
+}
+// another project: the tree starts again, and no file of the old one is left open to be saved
+addEventListener("pasta", () => {
+  arqAbertas.clear(); arqAbertas.add(""); arqPastas.clear(); arqReal.clear(); arqAchados = null; arqBusca = "";
+  const j = guiaArq(); if (j) { j.corpo.querySelector("input").value = ""; desenhaArvore(); releArquivos(); }
+  if (arqPasta == null) return;
+  arqPasta = null;
+  for (const c of caminhosArq().sort((a, b) => (guiaAtiva === "arq:" + a) - (guiaAtiva === "arq:" + b))) fechaGuia("arq:" + c, false);   // the one in front last: each close brings a neighbour forward
+  voltaArqs(); guiaAtiva ??= [...guias.keys()][0] || null; desenhaGuias(); salvaLateral();
+});
+// what is in front follows its file on disk, mostly changed by Claude
+const confereFrente = () => { releArquivos(); if (lateralAberta()) guias.get(guiaAtiva)?.corpo._confere?.(); };
+vivo.aoEvento((ev) => { if (ev.tipo === "ferramenta_fim" || ev.tipo === "parado") { clearTimeout(confereFrente.t); confereFrente.t = setTimeout(confereFrente, 500); } });
+addEventListener("focus", confereFrente);

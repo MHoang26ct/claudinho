@@ -3,7 +3,7 @@
 // not handle, which is what makes it work with no window open.
 import { Menu } from "electron";
 
-// ⌘W belongs to what is in front inside the window: a terminal tab, a floating window, then the window itself.
+// ⌘W belongs to what is in front inside the window: a shell, a tab of the side panel, the music player, then the window itself.
 const fecha = (win) => { if (!win) return; if (win.webContents.isCrashed()) win.close(); else win.webContents.send("fecha_frente"); };
 
 export function montaMenu(novaJanela) {

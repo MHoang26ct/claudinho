@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld("vivo", {
   pastaLista: (rel) => ipcRenderer.invoke("pasta_lista", rel),
   arquivoBusca: (termo) => ipcRenderer.invoke("arquivo_busca", termo),
   arquivoLer: (rel) => ipcRenderer.invoke("arquivo_ler", rel),
+  arquivoVer: (rel) => ipcRenderer.invoke("arquivo_ver", rel),
   arquivoSalvar: (rel, texto, quando) => ipcRenderer.invoke("arquivo_salvar", rel, texto, quando),
   termAbre: (id, colunas, linhas) => ipcRenderer.invoke("term_abre", id, colunas, linhas),
   termEscreve: (id, dados) => ipcRenderer.invoke("term_escreve", id, dados),
