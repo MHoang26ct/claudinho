@@ -24,7 +24,7 @@ Mọi lệnh có dạng `bash .claude/skills/verify/verify.sh <lệnh>`:
 2. Thử đúng phần vừa sửa bằng `eval`, rồi `shot` và mở ảnh ra xem. `smoke` không thấy được chữ bị cắt hay lệch bố cục.
 3. `down`. Mỗi lúc chỉ mở một app thử.
 
-Tin nhắn mà Claude giả hiểu: `verify:permission`, `verify:question`, `verify:html`; tin khác thì nó lặp lại.
+Tin nhắn mà Claude giả hiểu: `verify:permission`, `verify:question`, `verify:html`, `verify:browser [["open",{"url":"localhost:3000"}],["read",{}],["click",{"element":"Save","ref":"~Save"}]]` (gọi công cụ Browser của app, kết quả nằm trong log); tin khác thì nó lặp lại.
 
 Báo lại: đã thử gì, kết quả thật, phần nào chưa kiểm chứng. Có dòng ✗ thì nêu ra, đừng sửa `smoke.mjs` cho qua; chỉ sửa nó khi hành vi mới là điều người dùng yêu cầu.
 

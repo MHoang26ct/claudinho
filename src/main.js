@@ -14,9 +14,10 @@ import os from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { montaMenu } from "./menu.js";
 import { mudancas, diffDoArquivo, prDoRamo } from "./git.js";
-import { listaPasta, buscaArquivos, leArquivo, salvaArquivo, leTexto, salvaTexto } from "./arquivos.js";
+import { listaPasta, buscaArquivos, leArquivo, veArquivo, salvaArquivo, leTexto, salvaTexto } from "./arquivos.js";
 import { abreTerminal, escreveTerminal, medeTerminal, leuTerminal, fechaTerminal, ocupadoTerminal, fechaTerminais } from "./terminal.js";
-import { protegeWeb, fotoWeb } from "./web.js";
+import { protegeWeb, protegeQuadros, fotoWeb } from "./web.js";
+import { servidorWeb, largaPagina, FERRAMENTAS_WEB } from "./claude-web.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -149,6 +150,25 @@ const servidorTemasPara = (j) => createSdkMcpServer({
   ],
 });
 const FERRAMENTAS_TEMA = ["sugerir_tema", "aplicar_tema", "buscar_fundo", "sugerir_fundo", "aplicar_fundo"].map((n) => `mcp__claudinho__${n}`);
+
+// The Browser tab, as tools too (claude-web.js). A site that isn't on this Mac
+// waits for the person's yes in the same card as any other request, once, until
+// the app closes.
+const sitesLivres = new Set();
+const pedeSite = (j, site, url) => new Promise((resolve) => {
+  const id = crypto.randomUUID();
+  pendentes.set(id, { j, toolName: "web_site", resolve: ({ behavior }) => { if (behavior === "allow") sitesLivres.add(site); resolve(behavior === "allow"); } });
+  enviarEvento(j, { tipo: "permissao", id, ferramenta: "web_site", entrada: { site, url }, motivo: "Claude will be able to read, click and type there, as whoever is signed in to that site in this Browser. Allowed until you close the app.", temSempre: false });
+});
+function largaSites(j) {
+  for (const [id, p] of pendentes) if (p.j === j && p.toolName === "web_site") { pendentes.delete(id); p.resolve({ behavior: "deny" }); enviarEvento(j, { tipo: "permissao_fim", id }); }
+}
+// `vez` is one turn: what it left waiting must not run in the next one, and it
+// stays in the mode it started in, whatever is chosen meanwhile for the next.
+function servidorWebPara(j, vez) {
+  const ativo = () => j.atual?.vez === vez && !j.atual.parando && !j.atual.ac.signal.aborted;
+  return servidorWeb({ win: j.win, ativo, soLer: () => vez.plano, livre: (site) => sitesLivres.has(site), pede: (site, url) => pedeSite(j, site, url), avisa: (ev) => { if (ativo()) enviarEvento(j, ev); } });
+}
 
 // Attachments: images go to Claude as image blocks (read here when they come
 // as a path), every file with a path is also listed so Claude can open it.
@@ -343,6 +363,7 @@ async function turno(j, texto, anexos) {
   const ac = new AbortController(), uuid = crypto.randomUUID(), geral = config.visual?.geral || {};
   const novo = !j.sessionId;
   let resposta = "";
+  const vez = { plano: config.modo === "plan" };
   const prompt = montaPrompt(texto, anexos, uuid);
   const q = query({
     prompt,
@@ -358,8 +379,8 @@ async function turno(j, texto, anexos) {
       includePartialMessages: true,
       abortController: ac,
       systemPrompt: { type: "preset", preset: "claude_code" },
-      mcpServers: { claudinho: servidorTemasPara(j) },
-      allowedTools: FERRAMENTAS_TEMA,
+      mcpServers: { claudinho: servidorTemasPara(j), "claudinho-browser": servidorWebPara(j, vez) },
+      allowedTools: [...FERRAMENTAS_TEMA, ...FERRAMENTAS_WEB],
       canUseTool: (toolName, input, { signal, suggestions, decisionReason }) => new Promise((resolve) => {
         const id = crypto.randomUUID();
         pendentes.set(id, { resolve, suggestions, input, j, toolName });
@@ -372,7 +393,7 @@ async function turno(j, texto, anexos) {
       }),
     },
   });
-  j.atual = { q, ac };
+  j.atual = { q, ac, vez };
   let contexto = 0;
   ev({ tipo: "inicio", uuid: typeof prompt === "string" ? null : uuid });
   try {
@@ -384,6 +405,7 @@ async function turno(j, texto, anexos) {
       }
       else if (msg.type === "stream_event" && !msg.parent_tool_use_id) j.atual.respondeu = false;
       if (msg.session_id && msg.session_id !== j.sessionId) { j.sessionId = msg.session_id; ev({ tipo: "sessao", id: j.sessionId }); }
+      if (msg.type === "system" && msg.subtype === "status" && msg.permissionMode) vez.plano = msg.permissionMode === "plan";   // Claude can enter Plan mode by itself
       if (msg.type === "system" && msg.subtype === "thinking_tokens") {
         ev({ tipo: "pensando", tokens: msg.estimated_tokens });
       } else if (msg.type === "system" && /^task_(started|progress|updated|notification)$/.test(msg.subtype)) {
@@ -427,7 +449,7 @@ async function turno(j, texto, anexos) {
     // after Stop, Claude Code reports an error and quits: that is not a failure
     if (!ac.signal.aborted && !j.atual.parando) ev({ tipo: "erro", texto: String(err?.message || err) });
   } finally {
-    j.atual = null;
+    j.atual = null; largaSites(j); largaPagina(j.win);
     ev({ tipo: "parado" });
     if (novo && j.sessionId && geral.titulo !== false && resposta && !texto.startsWith("/")) tituloAutomatico(j, j.sessionId, texto, resposta);
   }
@@ -563,7 +585,7 @@ function criarJanela(sessao) {
   const telaCheia = () => win.webContents.send("tela_cheia", win.isFullScreen());
   win.on("enter-full-screen", telaCheia); win.on("leave-full-screen", telaCheia);
   win.webContents.on("did-finish-load", telaCheia);
-  protegeWeb(win);
+  protegeWeb(win); protegeQuadros(win);
   win.loadFile(path.join(here, "renderer", "index.html"), sessao ? { query: { sessao } } : undefined);
   aplicaIcone();
   win.on("page-title-updated", (e) => { if (config.visual?.nome) { e.preventDefault(); win.setTitle(config.visual.nome); } });
@@ -631,7 +653,7 @@ ipcMain.handle("motion_ler", (_e, id) => { try { return JSON.parse(fs.readFileSy
 ipcMain.handle("motion_apagar", (_e, id) => { try { fs.unlinkSync(path.join(pastaMotion(), idMotion(id) + ".json")); return true; } catch { return false; } });
 // Interrupting ends Claude's reply, not the work it left in the background:
 // once it has replied, only closing Claude Code stops that.
-ipcMain.handle("parar", async (e) => { const a = J(e).atual; if (a?.respondeu) a.ac.abort(); else if (a) { a.parando = true; try { await a.q.interrupt(); } catch { a.ac.abort(); } } });
+ipcMain.handle("parar", async (e) => { const a = J(e).atual; if (a?.respondeu) a.ac.abort(); else if (a) { a.parando = true; largaSites(J(e)); try { await a.q.interrupt(); } catch { a.ac.abort(); } } });
 ipcMain.handle("permissao", (_e, { id, decisao }) => {
   const p = pendentes.get(id); if (!p) return;
   pendentes.delete(id);
@@ -639,6 +661,7 @@ ipcMain.handle("permissao", (_e, { id, decisao }) => {
   else {
     p.resolve({ behavior: "allow", updatedPermissions: decisao === "sempre" ? p.suggestions : undefined });
     // Approving a plan leaves plan mode: the next turns may edit (asking first).
+    if (p.toolName === "ExitPlanMode" && p.j?.atual) p.j.atual.vez.plano = false;
     if (p.toolName === "ExitPlanMode" && config.modo === "plan") {
       config.modo = "default"; salvarConfig(); avisaConfig();
       p.j?.atual?.q.setPermissionMode?.("default").catch?.(() => {});
@@ -712,6 +735,7 @@ ipcMain.handle("memoria_salvar", naMemoria(salvaTexto));
 ipcMain.handle("pasta_lista", (e, rel) => listaPasta(J(e).cwd, rel));
 ipcMain.handle("arquivo_busca", (e, termo) => buscaArquivos(J(e).cwd, termo, ambienteGit()).catch(() => []));
 ipcMain.handle("arquivo_ler", (e, rel) => leArquivo(J(e).cwd, rel));
+ipcMain.handle("arquivo_ver", (e, rel) => veArquivo(J(e).cwd, rel));
 ipcMain.handle("term_abre", (e, id, colunas, linhas) => abreTerminal(e.sender, String(id), { cwd: J(e).cwd, colunas, linhas, env: ambienteGit() }));
 ipcMain.handle("term_escreve", (e, id, dados) => escreveTerminal(e.sender, id, dados));
 ipcMain.handle("term_mede", (e, id, colunas, linhas) => medeTerminal(e.sender, id, colunas, linhas));

@@ -11,7 +11,7 @@ const VIDRO_PARTES = {
   mensagens: ["Messages", ".msg.claude .corpo, .msg.eu, .boas-cartao", ".sugestoes button, .pensando, .aviso, .resolvido, .acoes, .rac-topo, .rac-texto"],
   lado: ["Sidebar", ".side"],
   topo: ["Top bar", ".top"],
-  detalhes: ["Details panel", ".info"],
+  detalhes: ["Details and side panel", ".info, .lateral"],
   cartoes: ["Tools and approvals", ".ferr, .perm, .pergunta, .limite, .card, .desfaz-card, .na-fila, .plano:not(.solto)"],
   janelas: ["Floating windows and menus", ".janelinha, .picker, .comandos, .menu, .radial-centro, .radial button:not(:hover)", ".clawd-balao, .ir-fim"],
 };

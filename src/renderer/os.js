@@ -1,7 +1,6 @@
-// "Claudinho OS": small glass windows that float over the wallpaper (the
-// review of every change in the conversation, the plan, the music player),
-// a radial menu on right-click, a terminal mode in the composer, and undo
-// reachable from the activity rail.
+// "Claudinho OS": small glass windows that float over the wallpaper (the music
+// player; the rest is in the side panel, guias.js), a radial menu on
+// right-click and a terminal mode in the composer.
 
 // ---- floating windows -------------------------------------------------------------------
 // Dragged by the title bar, closed with ×; where each one was left is kept.
@@ -63,12 +62,6 @@ function cabeNaTela(el) {
 new ResizeObserver(() => janelinhas.forEach((j) => cabeNaTela(j.el))).observe(document.querySelector("main"));
 // after every window type has registered how to open itself, the pinned ones come back
 setTimeout(() => fixasJ.forEach((id) => ABRE_JANELINHA[id]?.()), 1500);
-// ⌘W: the terminal tab or floating window being used, otherwise the app's window
-function fechaDaFrente() {
-  const j = [...janelinhas.values()].find((x) => x.el.classList.contains("on") && x.el.contains(document.activeElement));   // (:focus-within misses a web page that has the focus)
-  if (!j) window.close(); else if (j.el.dataset.id === "terminal" && termAtual) fechaTerm(termAtual); else j.fecha();
-}
-vivo.aoFecharFrente(fechaDaFrente);
 let zTopo = 20;
 const traz = (el) => (el.style.zIndex = ++zTopo);
 
@@ -85,47 +78,27 @@ function alteracoes() {
   }
   return porArquivo;
 }
-ABRE_JANELINHA.alteracoes = () => abreAlteracoes();
-function abreAlteracoes() {
-  const j = janelinha("alteracoes", "Changes in this conversation", { largura: 520, altura: 460 });
-  const desenha = () => {
-    const mapa = alteracoes();
-    if (!mapa.size) { j.corpo.innerHTML = '<p class="jl-vazio">No files changed in this conversation yet.</p>'; return; }
-    let mais = 0, menos = 0;
-    j.corpo.innerHTML = [...mapa].map(([f, lista], k) => {
-      const blocos = lista.map(({ card }) => diffDe(card._nome, card._entrada));
-      blocos.forEach((b) => { const m = b.contagem.match(/\+(\d+).*?−(\d+)/); if (m) { mais += +m[1]; menos += +m[2]; } });
-      return `<details class="arq-alt"${mapa.size < 4 ? " open" : ""}><summary>${ICONE.editar}<b title="${esc(f)}">${esc(f.split(/[\\/]/).pop())}</b><small>${esc(f.split(/[\\/]/).slice(-3, -1).join("/"))}</small><span class="n">${lista.length}×</span></summary>`
-        + lista.map(({ dono }, n) => `<div class="mud">${blocos[n].html}<div class="mud-b"><button class="btn" data-ir="${k}:${n}">Show in conversation</button>${dono?.dataset.uuid ? `<button class="btn" data-desfaz="${k}:${n}">Undo from here</button>` : ""}</div></div>`).join("") + "</details>";
-    }).join("");
-    j.corpo.insertAdjacentHTML("afterbegin", `<div class="jl-resumo"><b>${mapa.size} file${mapa.size > 1 ? "s" : ""}</b><em class="contagem"><b>+${mais}</b><s>−${menos}</s></em></div>`);
-    const lista = [...mapa.values()];
-    j.corpo.querySelectorAll("[data-ir]").forEach((b) => (b.onclick = () => { const [k, n] = b.dataset.ir.split(":").map(Number), c = lista[k][n].card; c.scrollIntoView({ behavior: "smooth", block: "center" }); c.classList.remove("piscando"); void c.offsetWidth; c.classList.add("piscando"); }));
-    j.corpo.querySelectorAll("[data-desfaz]").forEach((b) => (b.onclick = () => { const [k, n] = b.dataset.desfaz.split(":").map(Number), d = lista[k][n].dono; d.scrollIntoView({ behavior: "smooth", block: "center" }); desfazDaqui(d); }));
-  };
-  desenha(); j.redesenha = desenha;
-}
 const botaoAlt = document.createElement("button");
 botaoAlt.className = "icone alt-btn"; botaoAlt.title = "Changes in this conversation"; botaoAlt.innerHTML = `${svg('<path d="M8 4v12M4 8h8M14 17h6"/><rect x="3" y="3" width="18" height="18" rx="3"/>')}<i class="badge"></i>`;
 $("atalhosBtn").before(botaoAlt);
-botaoAlt.onclick = abreAlteracoes;
+botaoAlt.onclick = () => abreAlteracoes();
 function contaAlteracoes() {
   const n = alteracoes().size;
   botaoAlt.querySelector(".badge").textContent = n || ""; botaoAlt.classList.toggle("tem", n > 0);
-  janelinhas.get("alteracoes")?.redesenha?.();
+  if (guiaVisivel("mudancas") && mudModo === "conversa") desenhaMudancas();
 }
 new MutationObserver(() => { clearTimeout(contaAlteracoes.t); contaAlteracoes.t = setTimeout(contaAlteracoes, 200); }).observe(col, { childList: true });
 
-// ---- the plan in a window of its own ----------------------------------------------------
+// ---- the plan in a tab of its own -------------------------------------------------------
 const plano = $("plano"), lugarDoPlano = plano.parentElement, depoisDoPlano = plano.nextElementSibling;
 function destacaPlano() {
-  const j = janelinha("plano", "Claude's plan", { largura: 320, aoFechar: () => { lugarDoPlano.insertBefore(plano, depoisDoPlano); plano.classList.remove("solto"); } });
-  plano.classList.add("solto"); j.corpo.append(plano);
+  const j = guia("plano", { titulo: "Steps", icone: svg('<path d="m4 6.5 1.5 1.5L8.5 5M4 16.5 5.5 18l3-3M12 7h8M12 17h8"/>'), temporaria: true, aoFechar: () => { lugarDoPlano.insertBefore(plano, depoisDoPlano); plano.classList.remove("solto"); } });
+  plano.classList.add("solto"); j.corpo.append(plano); focaGuia("plano");
 }
 new MutationObserver(() => {
   const topo = plano.querySelector(".plano-topo");
   if (topo && !topo.querySelector(".solta")) {
-    const b = document.createElement("span"); b.className = "solta"; b.title = plano.classList.contains("solto") ? "" : "Open in a window";
+    const b = document.createElement("span"); b.className = "solta"; b.title = plano.classList.contains("solto") ? "" : "Open in the side panel";
     b.innerHTML = svg('<path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>');
     b.onclick = (e) => { e.stopPropagation(); if (!plano.classList.contains("solto")) destacaPlano(); };
     topo.append(b);
@@ -189,7 +162,7 @@ function abreRadial(x, y) {
 }
 const fechaRadial = () => radial.classList.remove("on");
 addEventListener("contextmenu", (e) => {
-  if (e.target.closest("input, textarea, a, pre, code, .msg, .ferr, .perm, .pergunta, .menu, .janelinha, .personal, .creditos, .side, .dock, .top")) return;
+  if (e.target.closest("input, textarea, a, pre, code, .msg, .ferr, .perm, .pergunta, .menu, .janelinha, .lateral, .personal, .creditos, .side, .dock, .top")) return;
   e.preventDefault(); abreRadial(e.clientX, e.clientY);
 });
 addEventListener("pointerdown", (e) => { if (!e.target.closest(".radial")) fechaRadial(); });
@@ -206,17 +179,3 @@ entrada.addEventListener("keydown", (e) => {
   entrada.value = ""; ajustaAltura(); atualizaEnviar(); $("composer").classList.remove("modo-terminal");
   envia(`Run this in the terminal and show the output:\n\`\`\`\n${cmd}\n\`\`\``);
 }, true);
-
-// ---- rewind from the activity rail -----------------------------------------------------------
-// Right-click on a tile: undo the file changes from the message that led to it.
-trilho.addEventListener("contextmenu", (e) => {
-  const t = e.target.closest(".tile"); if (!t) return;
-  e.preventDefault(); e.stopPropagation();
-  const cards = [...col.querySelectorAll(".ferr")].slice(-60), c = cards[[...trilho.children].indexOf(t)];
-  let dono = c?.previousElementSibling; while (dono && !dono.classList.contains("eu")) dono = dono.previousElementSibling;
-  const r = t.getBoundingClientRect();
-  menu.innerHTML = `<button data-a="ir">${svg('<path d="M12 5v14m-5-5 5 5 5-5"/>')}Go to this step</button>${dono?.dataset.uuid ? `<button data-a="volta">${svg('<path d="M9 7.5 4.5 12 9 16.5"/><path d="M5 12h9.5a5 5 0 0 1 0 10H12"/>')}Restore files to before this</button>` : ""}`;
-  menu.style.left = Math.min(r.left, innerWidth - 280) + "px"; menu.style.top = r.bottom + 6 + "px"; menu.classList.add("on");
-  menu.querySelector('[data-a="ir"]').onclick = () => { fechaMenu(); t.click(); };
-  menu.querySelector('[data-a="volta"]')?.addEventListener("click", () => { fechaMenu(); dono.scrollIntoView({ behavior: "smooth", block: "center" }); desfazDaqui(dono); });
-});

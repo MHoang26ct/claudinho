@@ -1,12 +1,12 @@
-// Side questions, like Claude Code's /btw: a small window beside the
+// The Side chat tab, like Claude Code's /btw: questions beside the
 // conversation. Claude sees everything said so far and can answer while it is
 // still working on something else; neither the question nor the answer goes
 // into the conversation. The thread lasts until another conversation opens.
 
 let btwFio = [], btwEsperando = false;
-ABRE_JANELINHA.btw = () => abreBtw("", false);   // pinned, it comes back without taking the cursor
+ABRE_GUIA.btw = (foca) => abreBtw("", foca);
 function abreBtw(pergunta = "", foca = true) {
-  const j = janelinha("btw", "Side question", { largura: 400, altura: 400, aoFechar: paraBtw });
+  const j = guia("btw", { aoFechar: paraBtw });
   if (!j.corpo.querySelector(".btw-caixa")) {
     j.corpo.innerHTML = `<div class="btw-fio"></div><form class="btw-caixa"><textarea rows="1" placeholder="Ask on the side" aria-label="Side question"></textarea><button class="btn forte">Ask</button></form>`;
     const campo = j.corpo.querySelector("textarea"), form = j.corpo.querySelector("form");
@@ -34,7 +34,7 @@ function perguntaBtw(texto) {
   return true;
 }
 function desenhaBtw() {
-  const el = janelinhas.get("btw")?.corpo.querySelector(".btw-fio"); if (!el) return;
+  const el = guias.get("btw")?.corpo.querySelector(".btw-fio"); if (!el) return;
   const resposta = (x) => {
     if (x.response) return `<div class="msg claude"><div class="corpo">${md(x.response)}</div></div>`;
     if (x.erro) return `<p class="btw-erro">${esc(x.erro)}</p>`;
@@ -46,4 +46,3 @@ function desenhaBtw() {
 }
 function paraBtw() { if (btwEsperando) vivo.btwParar(); }
 function limpaBtw() { paraBtw(); btwFio = []; btwEsperando = false; desenhaBtw(); }
-addEventListener("keydown", (e) => { if (e.metaKey && !e.shiftKey && e.key === ";") { e.preventDefault(); abreBtw(); } });
